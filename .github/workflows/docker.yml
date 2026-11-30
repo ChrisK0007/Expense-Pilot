@@ -262,6 +262,28 @@ jobs:
           retention-days: 7
           compression-level: 0
           if-no-files-found: error
+  verify-public-beta:
+    needs: test-and-publish
+    if: needs.test-and-publish.outputs.moving_tag == 'beta'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Verify anonymous beta pulls and source revision
+        env:
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ needs.test-and-publish.outputs.version }}
+          EXPECTED_DIGEST: ${{ needs.test-and-publish.outputs.digest }}
+          EXPECTED_REVISION: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}"
+          ep_public_config=$(mktemp -d)
+          trap 'rm -rf "$ep_public_config"' EXIT
+          for tag in "$VERSION" beta "sha-${EXPECTED_REVISION:0:7}"; do
+            docker --config "$ep_public_config" pull "$image:$tag"
+            docker image inspect --format '{{json .RepoDigests}}' "$image:$tag" | EXPECTED_DIGEST="$EXPECTED_DIGEST" python -c 'import json,os,sys; assert os.environ["EXPECTED_DIGEST"] in json.load(sys.stdin), "Published digest mismatch"'
+            docker --config "$ep_public_config" run --rm --entrypoint python -e VERSION -e EXPECTED_REVISION "$image:$tag" -c 'import json,os; m=json.load(open("/app/legal/source-manifest.json")); assert m["version"]==os.environ["VERSION"]; assert m["revision"]==os.environ["EXPECTED_REVISION"]; print("Verified source",m["version"],m["revision"])'
+          done
   github-release:
     needs: test-and-publish
     if: needs.test-and-publish.outputs.moving_tag == 'latest'
