@@ -56,4 +56,12 @@ def unavailable_ai(*args, **kwargs):
     raise ai_providers.AIError('Ollama did not finish reading this synthetic document.')
 ai_providers.extract=unavailable_ai
 
+# Public rate fixtures: browser journeys never depend on external providers.
+import currency_rates
+def currency_fixture(url):
+    if url == currency_rates.RBA_URL:
+        return "Title,USD,SGD\nFrequency,Daily,Daily\nSeries ID,FXRUSD,FXRSGD\n08-Oct-2026,0.625,0.8\n09-Oct-2026,0.64,0.81\n"
+    raise OSError("Synthetic provider unavailable")
+currency_rates.fetch=currency_fixture
+
 app.run(host='0.0.0.0',port=int(os.environ.get('PORT','8788')),threaded=True)

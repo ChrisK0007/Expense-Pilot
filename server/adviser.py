@@ -241,6 +241,8 @@ def register(app,auth):
             except ValueError as exc: fail(str(exc))
             if work+business==0: fail('Ask the owner to move this record to personal spending.')
             if d.get('category') not in category_names() or d.get('status') not in ('review','ready'): fail('Choose a valid category and review state.')
+            conversion=json.loads(one('SELECT fx_json FROM expenses WHERE id=?',(ident,))['fx_json'] or '{}')
+            if conversion.get('state')=='provisional' and d.get('status')=='ready': fail('Ask the owner to review a published conversion first.',409)
             target='split' if work and business else 'work' if work else 'business'
             db().execute('UPDATE expenses SET category=?,notes=?,status=?,work_percent=?,business_percent=?,scope=?,percent=? WHERE id=?',(d['category'],textval(d.get('notes'),2000),d['status'],work,business,target,work+business,ident))
             audit('tax agent expense adjustment',json.dumps(dict(id=ident,before=old,after=d)));db().commit();return jsonify(ok=True)

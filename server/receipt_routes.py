@@ -321,6 +321,8 @@ def categorise_receipt(rid):
         if home and (e['work_percent'] or e['business_percent'] or e['reimbursed'] or e['amount_cents']<=0 or e['trip_id'] or e['vehicle_id']):
             fail('This existing expense has allocations or linked records. Review it in Expenses before filing it as fixed-rate bill evidence.',409)
         eid=e['id']
+        if d.get('fx_quote_id'):
+            fail('Attach this receipt first, then review the existing expense conversion to avoid changing a bank-linked amount.',409)
         if d.get('fuel_details') is not None:
             if (e['vehicle_id'] and str(e['vehicle_id']) != str(d.get('vehicle_id'))
                     or d.get('date') and day(d['date']) != e['date']
@@ -336,6 +338,8 @@ def categorise_receipt(rid):
         if one('SELECT role FROM users WHERE id=?',(r['user_id'],))['role']=='employee' and p[3]!='business': fail('Employee receipts must remain business expenses.')
         cur=db().execute('INSERT INTO expenses(user_id,date,merchant,amount_cents,scope,category,percent,reimbursed,notes,trip_id,meal,receipt_id,account_id,status,shared,work_percent,business_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(r['user_id'],)+p);eid=cur.lastrowid;link_vehicle(eid,r['user_id'],d)
         vehicle_running_costs.save_fuel(db(), eid, d)
+        import currency_conversion
+        currency_conversion.save(eid,d)
     import equipment_treatment
     equipment_treatment.attach(eid,d)
     bank_matching.attach(eid,match,d.get('bank_choice')=='cash')

@@ -99,11 +99,14 @@ def receipt_values(rid):
     return {**extracted, **draft_for(rid)}
 
 def clean_draft(d):
-    allowed = {'merchant','date','amount','currency','scope','category','percent','work_percent','business_percent','notes','meal','merchant_city','merchant_address','merchant_location','trip_id','vehicle_id','exclude_trip','document_kind','employer','gross','withheld','annual_base_salary','period_start','period_end','amounts_basis','home_office_kind','bank_choice','bank_version','personally_paid','fuel_details','fuel_time'}
+    allowed = {'fx_draft','merchant','date','amount','currency','scope','category','percent','work_percent','business_percent','notes','meal','merchant_city','merchant_address','merchant_location','trip_id','vehicle_id','exclude_trip','document_kind','employer','gross','withheld','annual_base_salary','period_start','period_end','amounts_basis','home_office_kind','bank_choice','bank_version','personally_paid','fuel_details','fuel_time'}
     if set(d)-allowed: fail('Unknown receipt draft field.')
     result = {}
     for key, value in d.items():
-        if key=='document_kind':
+        if key=='fx_draft':
+            if not isinstance(value,dict) or len(json.dumps(value))>6000: fail('Invalid conversion draft.')
+            result[key]=value
+        elif key=='document_kind':
             from income_documents import KINDS
             if value not in KINDS: fail('Invalid document type.')
             result[key]=value
@@ -268,6 +271,8 @@ def accept_proposal():
         if match: values['account_id']=match['local_account_id']
         p=payload(values,{'user_id':uid,'account_id':None})
         eid=db().execute('INSERT INTO expenses(user_id,date,merchant,amount_cents,scope,category,percent,reimbursed,notes,trip_id,meal,receipt_id,account_id,status,shared,work_percent,business_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(uid,)+p).lastrowid
+        import currency_conversion
+        currency_conversion.save(eid,values)
         bank_matching.attach(eid,match,values.get('bank_choice')=='cash')
         saved.append(eid);audit('receipt trip meal accepted',eid)
     audit('receipt trip accepted',tid);db().commit();return jsonify(trip_id=tid,expense_ids=saved)

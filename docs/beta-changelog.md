@@ -4,6 +4,15 @@ Prerelease changes, newest first. Entries describe the version at the time; use 
 
 The beta.1–beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.md).
 
+## 1.0.7-beta.14 — Manual overnight costs and currency review (2026-11-30)
+
+- Add opt-in reviewed currency conversion across manual expenses, receipt review and overnight costs, with frozen snapshots, separate bank AUD and correction history. See [coverage and limitations](currency-conversion.md).
+
+- Add **Log actual cost (no receipt)** to domestic and overseas trip cards and spending reviews. Record meals, incidentals, accommodation, transport or other actual costs without an attachment; notes and foreign-currency details are optional.
+- Save actual costs to the existing expense ledger as **To review**, with AUD totals, structured reviewed conversion snapshots and compatible legacy foreign-payment notes. Retrying the same save uses the existing durable request reference; a matching recorded cost prompts a duplicate warning.
+- Keep allowances, reasonable-amount comparisons and explicit claim review separate. Logging without a receipt does not establish substantiation eligibility. Migration m042 adds conversion provenance, history and a public-rate cache without revaluing existing records.
+- Server beta release only; the native integration remains a separate draft for the larger iOS update.
+
 ## 1.0.7-beta.13 — Recovery, passive protection and fuel provenance (2026-11-27)
 
 - Recover through a verified SMTP mailbox with short-lived single-use links, normal password validation and existing MFA. Owners can initiate tax-agent recovery after reauthentication; successful recovery revokes sessions without changing roles or MFA. Terminal recovery remains available.

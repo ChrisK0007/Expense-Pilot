@@ -25,11 +25,18 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v6
+      - name: Check public currency provider formats (network-dependent)
+        continue-on-error: true
+        run: PYTHONPATH=server python tests/currency_provider_smoke.py
       - name: Syntax checks
         run: |
           node --check server/static/billing-workspace.js
+          node --check server/static/currency.js
+          node --check tests/browser/ui_currency.cjs
           node --check server/static/recovery.js
           node --check tests/browser/ui_recovery_protection.cjs
+          node --check server/static/overnights.js
+          node --check tests/browser/ui_manual_overnights.cjs
           node --check server/static/refined-settings.js
           node --check server/static/dashboard-periods.js
           node tests/browser/dashboard_periods.cjs
@@ -160,6 +167,8 @@ jobs:
           APP_URL=http://127.0.0.1:8792 NODE_PATH="$RUNNER_TEMP/expense-pilot-browser/node_modules" node tests/browser/ui_home_office.cjs
           APP_URL=http://127.0.0.1:8792 NODE_PATH="$RUNNER_TEMP/expense-pilot-browser/node_modules" node tests/browser/ui_document_inbox.cjs
           APP_URL=http://127.0.0.1:8792 NODE_PATH="$RUNNER_TEMP/expense-pilot-browser/node_modules" node tests/browser/ui_australian_dates.cjs
+          APP_URL=http://127.0.0.1:8792 NODE_PATH="$RUNNER_TEMP/expense-pilot-browser/node_modules" node tests/browser/ui_manual_overnights.cjs || browser_failures=1
+          APP_URL=http://127.0.0.1:8792 NODE_PATH="$RUNNER_TEMP/expense-pilot-browser/node_modules" node tests/browser/ui_currency.cjs || browser_failures=1
           for browser_suite in tests/browser/ui_workflows.cjs tests/browser/ui_simplified.cjs tests/browser/ui_beta13.cjs tests/browser/ui_beta14.cjs tests/browser/ui_beta15.cjs tests/browser/ui_signatures.cjs tests/browser/ui_email_copy.cjs tests/browser/ui_beta19.cjs tests/browser/ui_design_completion.cjs; do
             APP_URL=http://127.0.0.1:8792 NODE_PATH="$RUNNER_TEMP/expense-pilot-browser/node_modules" node "$browser_suite" || browser_failures=1
           done
@@ -253,6 +262,28 @@ jobs:
           retention-days: 7
           compression-level: 0
           if-no-files-found: error
+  verify-public-beta:
+    needs: test-and-publish
+    if: needs.test-and-publish.outputs.moving_tag == 'beta'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Verify anonymous beta pulls and source revision
+        env:
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ needs.test-and-publish.outputs.version }}
+          EXPECTED_DIGEST: ${{ needs.test-and-publish.outputs.digest }}
+          EXPECTED_REVISION: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}"
+          ep_public_config=$(mktemp -d)
+          trap 'rm -rf "$ep_public_config"' EXIT
+          for tag in "$VERSION" beta "sha-${EXPECTED_REVISION:0:7}"; do
+            docker --config "$ep_public_config" pull "$image:$tag"
+            docker image inspect --format '{{json .RepoDigests}}' "$image:$tag" | EXPECTED_DIGEST="$EXPECTED_DIGEST" python -c 'import json,os,sys; assert os.environ["EXPECTED_DIGEST"] in json.load(sys.stdin), "Published digest mismatch"'
+            docker --config "$ep_public_config" run --rm --entrypoint python -e VERSION -e EXPECTED_REVISION "$image:$tag" -c 'import json,os; m=json.load(open("/app/legal/source-manifest.json")); assert m["version"]==os.environ["VERSION"]; assert m["revision"]==os.environ["EXPECTED_REVISION"]; print("Verified source",m["version"],m["revision"])'
+          done
   github-release:
     needs: test-and-publish
     if: needs.test-and-publish.outputs.moving_tag == 'latest'
