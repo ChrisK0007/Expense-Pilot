@@ -25,6 +25,9 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v6
+      - name: Check public currency provider formats (network-dependent)
+        continue-on-error: true
+        run: PYTHONPATH=server python tests/currency_provider_smoke.py
       - name: Syntax checks
         run: |
           node --check server/static/billing-workspace.js

@@ -22,7 +22,7 @@ def number(value, limit=Decimal('1000000000')):
         n = Decimal(str(value))
     except InvalidOperation:
         raise ValueError('Enter a valid decimal amount or rate.') from None
-    if not n.is_finite() or abs(n) > limit:
+    if not n.is_finite() or abs(n) > limit or not -100 <= n.as_tuple().exponent <= 9:
         raise ValueError('Amount or rate is outside the supported range.')
     return n
 
