@@ -10,6 +10,8 @@ CSV='Title,USD\nFrequency,Daily\nSeries ID,FXRUSD\n08-Oct-2026,0.625\n09-Oct-202
 
 class CurrencyRatesTest(unittest.TestCase):
     def setUp(self):
+        clock=patch.object(conversion,'today',return_value=date(2026,11,30))
+        clock.start();self.addCleanup(clock.stop)
         self.c=sqlite3.connect(':memory:')
         self.c.execute('CREATE TABLE fx_cache(cache_key TEXT PRIMARY KEY,fetched_at INTEGER,data TEXT)')
 

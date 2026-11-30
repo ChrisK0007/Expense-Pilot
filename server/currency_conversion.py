@@ -3,12 +3,12 @@ import json
 import re
 import secrets
 import time
-from datetime import datetime
-from zoneinfo import ZoneInfo
 from currency_rates import cents, iso, number, reference
 
 def today():
-    return datetime.now(ZoneInfo('Australia/Sydney')).date()
+    # Expense/future-date boundaries follow the same workspace calendar as entry.
+    import workspace_time
+    return workspace_time.today()
 
 def quote(c, d):
     currency = str(d.get('currency', 'AUD')).strip().upper()

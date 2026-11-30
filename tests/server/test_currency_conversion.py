@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import timedelta
+from datetime import date,timedelta
 from unittest.mock import patch
 import test_app as base
 from app import app,db
@@ -49,9 +49,11 @@ class ConversionTest(unittest.TestCase):
         history=self.owner.get(f'/api/expenses/{eid}/currency-history').json;self.assertEqual(len(history),2)
         self.assertEqual(json.loads(history[-1]['before_json'])['aud_cents'],1563)
         future=(currency_conversion.today()+timedelta(days=10)).isoformat()
-        with app.app_context():
-            quote=dict(q,state='estimate',effective_date=future);db().execute('UPDATE fx_quotes SET data=? WHERE id=?',(json.dumps(quote),q['id']));db().commit()
-        self.assertEqual(self.call(self.owner,'expenses',dict(data,date=future)).status_code,400)
+        estimate=self.call(self.owner,'currency/quote',dict(currency='USD',original_amount='10',effective_date=future,date_basis='Future budget only',method='manual',manual_rate='1.6',source_note='Budget assumption')).json
+        self.assertEqual(estimate['state'],'estimate')
+        self.assertEqual(self.call(self.owner,'expenses',dict(self.expense_data(estimate),date=future)).status_code,400)
+        with patch('workspace_time.today',return_value=date(2026,10,7)):
+            self.assertEqual(self.call(self.owner,'expenses',data).status_code,400)
 
     def test_receipt_filing_retains_conversion_and_aud_legacy(self):
         from io import BytesIO
