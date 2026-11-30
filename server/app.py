@@ -216,6 +216,8 @@ def trips():
     if not textval(d.get('location')) or not textval(d.get('purpose')): fail('Location and purpose are required.')
     c=db().execute('INSERT INTO trips(user_id,scope,location,start,end,purpose,allowance_cents) VALUES (?,?,?,?,?,?,?)',(record_user_id(),scope,textval(d['location'],100),s,e,textval(d['purpose']),money(d.get('allowance',0))));audit('trip created',c.lastrowid);db().commit();return jsonify(id=c.lastrowid)
 def payload(d,existing=None):
+    try: currency_conversion.prepare(d,existing)
+    except ValueError as exc: fail(str(exc))
     scope=d.get('scope');cat=d.get('category');status=d.get('status','review');uid=existing['user_id'] if existing else record_user_id()
     if scope not in ('work','business','personal','split') or (g.user['role']=='employee' and scope!='business'): fail('Invalid expense scope.')
     if cat not in category_names() or status not in ('review','ready'): fail('Invalid category or status.')
@@ -284,7 +286,7 @@ def expenses():
         automatic=bank_matching.choose(uid,d)
         if automatic and automatic['expense_id']: fail('This document matches a bank-linked expense. Attach it from Document inbox to avoid a duplicate.',409)
         if automatic: d['account_id']=automatic['local_account_id']
-    p=payload(d,existing);c=db().execute('INSERT INTO expenses(user_id,date,merchant,amount_cents,scope,category,percent,reimbursed,notes,trip_id,meal,receipt_id,account_id,status,shared,work_percent,business_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(uid,)+p);link_vehicle(c.lastrowid,uid,d);vehicle_running_costs.save_fuel(db(),c.lastrowid,d);equipment_treatment.attach(c.lastrowid,d);bank_matching.attach(c.lastrowid,automatic,d.get('bank_choice')=='cash');pocketsmith.link_created(d,c.lastrowid);mobile_uploads.remember(record_user_id(),'expense',ref,digest,c.lastrowid);audit('expense created',c.lastrowid);db().commit();return jsonify(mobile_uploads.ack(c.lastrowid,ref))
+    p=payload(d,existing);c=db().execute('INSERT INTO expenses(user_id,date,merchant,amount_cents,scope,category,percent,reimbursed,notes,trip_id,meal,receipt_id,account_id,status,shared,work_percent,business_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(uid,)+p);currency_conversion.save(c.lastrowid,d);link_vehicle(c.lastrowid,uid,d);vehicle_running_costs.save_fuel(db(),c.lastrowid,d);equipment_treatment.attach(c.lastrowid,d);bank_matching.attach(c.lastrowid,automatic,d.get('bank_choice')=='cash');pocketsmith.link_created(d,c.lastrowid);mobile_uploads.remember(record_user_id(),'expense',ref,digest,c.lastrowid);audit('expense created',c.lastrowid);db().commit();return jsonify(mobile_uploads.ack(c.lastrowid,ref))
 @app.route('/api/expenses/<int:eid>',methods=['PUT','DELETE'])
 @auth('owner','employee')
 def update_expense(eid):
@@ -298,7 +300,7 @@ def update_expense(eid):
         db().execute('DELETE FROM expenses WHERE id=?',(eid,));audit('expense deleted',eid)
         if e['receipt_id']: delete_receipt_record(e['receipt_id'])
     else:
-        d=request.get_json();p=payload(d,e);expense_workflows.guard_edit(e,p,d);db().execute('UPDATE expenses SET date=?,merchant=?,amount_cents=?,scope=?,category=?,percent=?,reimbursed=?,notes=?,trip_id=?,meal=?,receipt_id=?,account_id=?,status=?,shared=?,work_percent=?,business_percent=? WHERE id=?',p+(eid,));link_vehicle(eid,e['user_id'],d,e);vehicle_running_costs.save_fuel(db(),eid,d,e);equipment_treatment.attach(eid,d);audit('expense updated',eid)
+        d=request.get_json();p=payload(d,e);expense_workflows.guard_edit(e,p,d);db().execute('UPDATE expenses SET date=?,merchant=?,amount_cents=?,scope=?,category=?,percent=?,reimbursed=?,notes=?,trip_id=?,meal=?,receipt_id=?,account_id=?,status=?,shared=?,work_percent=?,business_percent=? WHERE id=?',p+(eid,));currency_conversion.save(eid,d);link_vehicle(eid,e['user_id'],d,e);vehicle_running_costs.save_fuel(db(),eid,d,e);equipment_treatment.attach(eid,d);audit('expense updated',eid)
     db().commit()
     if request.method=='DELETE' and e['receipt_id']: remove_receipt_files(e['receipt_id'])
     return jsonify(ok=True)
@@ -432,3 +434,6 @@ email_verification.register(app, auth)
 import password_recovery, intrusion_monitor
 password_recovery.register(app, auth)
 intrusion_monitor.register(app, auth)
+
+import currency_conversion
+currency_conversion.register(app, auth)

@@ -6,6 +6,8 @@ The beta.1–beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.m
 
 ## 1.0.7-beta.14 — Manual overnight costs (unreleased)
 
+- Add opt-in reviewed currency conversion across manual expenses, receipt review and overnight costs, with frozen snapshots, separate bank AUD and correction history. See [coverage and limitations](currency-conversion.md).
+
 - Add **Log actual cost (no receipt)** to domestic and overseas trip cards and spending reviews. Record meals, incidentals, accommodation, transport or other actual costs without an attachment; notes and foreign-currency details are optional.
 - Save actual costs to the existing expense ledger as **To review**, with AUD totals and original-currency/conversion details retained in notes. Retrying the same save uses the existing durable request reference; a matching recorded cost prompts a duplicate warning.
 - Keep allowances, reasonable-amount comparisons and explicit claim review separate. Logging without a receipt does not establish substantiation eligibility. Existing receipt workflows and records remain intact; no migration is required.

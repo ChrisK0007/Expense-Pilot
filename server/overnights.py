@@ -141,6 +141,9 @@ def claim_stamp(trip, expenses):
     trip_fields = {k:trip[k] for k in ('id','user_id','scope','location','start','end','purpose','allowance_cents')}
     expense_fields = ('id','date','amount_cents','scope','percent','work_percent','business_percent','items_json','receipt_id','meal','notes')
     records = [{k:e.get(k) for k in expense_fields} for e in sorted(claim_records(trip,expenses),key=lambda row:row['id'])]
+    # Preserve existing stamps for legacy AUD rows; new conversions invalidate prior reviews.
+    for record,e in zip(records,sorted(claim_records(trip,expenses),key=lambda row:row['id'])):
+        if e.get('fx_json'): record['fx_json']=e['fx_json']
     return digest([trip_fields,records])
 
 
