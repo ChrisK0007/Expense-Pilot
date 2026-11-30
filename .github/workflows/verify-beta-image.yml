@@ -1,0 +1,25 @@
+name: Verify published beta image
+on:
+  push:
+    branches: [codex/verify-beta14-public-image]
+    paths: [.github/workflows/verify-beta-image.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull published beta tags anonymously and verify source
+        env:
+          IMAGE: ghcr.io/chrisk0007/expense-pilot
+          VERSION: 1.0.7-beta.14
+          EXPECTED_DIGEST: sha256:0d5c7b317cb7832e19764d41626c87589bdff28bf36bd9d1cc9c1132f3b77508
+          EXPECTED_REVISION: e7bd4b68a73f635047b40cf47379a1a218187fca
+        run: |
+          ep_public_config=$(mktemp -d)
+          trap 'rm -rf "$ep_public_config"' EXIT
+          for tag in "$VERSION" beta "sha-${EXPECTED_REVISION:0:7}"; do
+            docker --config "$ep_public_config" pull "$IMAGE:$tag"
+            docker image inspect --format '{{json .RepoDigests}}' "$IMAGE:$tag" | python -c 'import json,os,sys; digests=[x.rsplit("@",1)[-1] for x in json.load(sys.stdin)]; assert os.environ["EXPECTED_DIGEST"] in digests, "Published digest mismatch"; print("Verified digest",os.environ["EXPECTED_DIGEST"])'
+            docker --config "$ep_public_config" run --rm --entrypoint python -e VERSION -e EXPECTED_REVISION "$IMAGE:$tag" -c 'import json,os; m=json.load(open("/app/legal/source-manifest.json")); assert m["version"]==os.environ["VERSION"]; assert m["revision"]==os.environ["EXPECTED_REVISION"]; print("Verified source",m["version"],m["revision"])'
+          done
