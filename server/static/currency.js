@@ -31,12 +31,12 @@ const Currency=(()=>{
   };
   if(seed.fx_draft){
    const draft=seed.fx_draft;
-   for(const id of ['currency','original','date','method','rate','bank','basis','source'])if(typeof draft[id]==='string')q(id).value=draft[id];
+   for(const id of ['currency','original','date','method','rate','bank','basis','source'])if(typeof draft[id]==='string')q(id).value=id==='date'?dateAU(draft[id]):draft[id];
    q('enabled').checked=draft.enabled===true;q('fields').hidden=!q('enabled').checked;
    preview=draft.preview||null;referenceId=draft.referenceId||null;q('confirm').checked=draft.confirmed===true;
    q('result').textContent=preview?`Saved preview: ${preview.original_amount} ${preview.currency} → ${preview.aud_cents/100} AUD · ${preview.attribution}. Check before filing.`:'';
   }
-  return {draft(){return {fx_draft:{...Object.fromEntries(['currency','original','date','method','rate','bank','basis','source'].map(id=>[id,value(id)])),enabled:q('enabled').checked,confirmed:q('confirm').checked,preview,referenceId}};},payload(){
+  return {draft(){return {fx_draft:{...Object.fromEntries(['currency','original','date','method','rate','bank','basis','source'].map(id=>[id,id==='date'?dateValue(q(id)):value(id)])),enabled:q('enabled').checked,confirmed:q('confirm').checked,preview,referenceId}};},payload(){
    if(!q('enabled').checked)return {};
    if(!preview||!q('confirm').checked)throw Error('Preview and confirm the currency conversion first.');
    if(preview.state==='estimate')throw Error('Future conversion is a budget estimate only; do not save as a completed expense.');
