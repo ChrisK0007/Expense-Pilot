@@ -1,6 +1,6 @@
 # Manual domestic and overseas overnight costs
 
-Open **Overnight spending**, create or select a trip, then choose **Log actual cost (no receipt)**. The same action is available from **Spending & allowances**. Enter the payment's date, merchant, cost type and actual AUD amount. Notes, evidence basis and original foreign-currency details are optional. Foreign amounts and the conversion source are retained in the expense notes; totals use the entered AUD amount, with no automatic exchange-rate lookup.
+Open **Overnight spending**, create or select a trip, then choose **Log actual cost (no receipt)**. The same action is available from **Spending & allowances**. Enter the payment's date, merchant, cost type and actual AUD amount. Notes, evidence basis and original foreign-currency details are optional. Legacy free-text foreign-payment details remain in notes. The shared conversion control can now look up and preview a rate; explicit review is required and saved conversions stay frozen. See [currency conversion](currency-conversion.md).
 
 Costs use the existing expense ledger and start as **To review**. Reopen the existing record to edit it or attach evidence later. Check existing receipts and bank-linked expenses before adding a payment again. The form shows recorded trip costs and warns about matching date/merchant/amount records. Retrying an unchanged save in the same form uses the existing durable request reference. A changed uncertain request is stopped so the trip can be checked first.
 
