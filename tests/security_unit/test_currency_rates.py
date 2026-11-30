@@ -39,6 +39,11 @@ class CurrencyRatesTest(unittest.TestCase):
         self.assertEqual(r['provider'],'ecb')
         self.assertIn('/providers/ecb/',fetch.call_args[0][0])
         self.assertNotIn('amount',fetch.call_args[0][0])
+        for malformed in ('[null]', '["unavailable"]', '[{"base":null,"quote":"AUD"}]'):
+            self.c.execute('DELETE FROM fx_cache')
+            with patch.object(rates,'fetch',side_effect=[OSError(),malformed]):
+                with self.assertRaises(rates.Unavailable):
+                    rates.reference(self.c,'USD',date(2026,10,8),date(2026,11,30))
 
     def test_today_provisional_future_estimate_and_no_future_observation(self):
         with patch.object(rates,'fetch',return_value=CSV):

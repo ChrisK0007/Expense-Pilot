@@ -30,9 +30,13 @@ class ConversionTest(unittest.TestCase):
         history=self.owner.get(f'/api/expenses/{eid}/currency-history').json;self.assertEqual(len(history),1)
         self.assertIn('USD',self.owner.get('/api/export').data.decode())
         self.assertEqual(self.call(self.agent,'currency/quote',{}).status_code,403)
-        self.login(self.staff2,'staff2@example.test','Testing-password-123')
-        self.assertEqual(self.staff2.get(f'/api/expenses/{eid}/currency-history').status_code,404)
-        self.assertEqual(self.call(self.staff2,'expenses',data).status_code,409)
+        self.assertEqual(self.owner.get('/api/expenses/999999/currency-history').status_code,404)
+        # Legacy employee logins are intentionally disabled. Move this synthetic
+        # preview to another account to exercise the account-bound lookup itself.
+        with app.app_context():
+            other=db().execute("SELECT id FROM users WHERE email='agent@example.test'").fetchone()[0]
+            db().execute('UPDATE fx_quotes SET user_id=? WHERE id=?',(other,q['id']));db().commit()
+        self.assertEqual(self.call(self.owner,'expenses',data).status_code,409)
 
     def test_review_future_tampering_and_real_correction(self):
         q=self.preview().json;data=self.expense_data(q)

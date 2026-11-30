@@ -105,7 +105,8 @@ def reference(c, currency, effective, today):
                 if not isinstance(data, list):
                     raise Unavailable('Unexpected provider response.')
                 points = [(iso(r['date']), number(r['rate']), str(r['rate'])) for r in data
-                          if r.get('base','').upper() == currency and r.get('quote','').upper() == 'AUD' and number(r['rate']) > 0]
+                          if isinstance(r,dict) and isinstance(r.get('base'),str) and isinstance(r.get('quote'),str)
+                          and r['base'].upper() == currency and r['quote'].upper() == 'AUD' and number(r['rate']) > 0]
             points = [p for p in points if p[0] <= target and (target-p[0]).days <= 7]
             if not points:
                 raise Unavailable('No sufficiently recent observation for this date.')
