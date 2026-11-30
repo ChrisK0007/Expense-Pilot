@@ -1,4 +1,4 @@
-# Currency conversion — beta.14 draft
+# Currency conversion — beta.14
 
 Expenses, receipt review and manual domestic/overseas overnight costs offer an opt-in conversion preview. Existing AUD records are unchanged. Confirm the original amount, currency, applicable date, source and AUD result before saving. A bank AUD charge is retained separately; it is not silently substituted for a reference conversion. Manual rates use **AUD per one foreign unit**. A bank override can retain an earlier matching official preview as a separate reference conversion.
 

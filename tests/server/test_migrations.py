@@ -14,6 +14,26 @@ class MigrationTest(unittest.TestCase):
         self.connection.execute('PRAGMA foreign_keys=ON')
         self.addCleanup(self.connection.close)
 
+    def test_beta13_currency_upgrade_preserves_populated_records_and_receipt_links(self):
+        c=self.connection
+        previous=sorted(p for p in Path(migrations.__file__).parent.glob('m[0-9][0-9][0-9]_*.py') if p.name<'m042_')
+        with patch('migrations.Path.glob',return_value=previous): apply(c)
+        c.execute("INSERT INTO users(id,name,email,password,role) VALUES (1,'Owner','owner@example.test','synthetic-hash','owner')")
+        c.execute("INSERT INTO receipts(id,user_id,filename,mime) VALUES ('synthetic.png',1,'original.png','image/png')")
+        c.execute("INSERT INTO expenses(id,user_id,date,merchant,amount_cents,scope,category,receipt_id,work_percent,business_percent) VALUES (1,1,'2026-10-08','Existing supplier',1563,'business','Other','synthetic.png',20,60)")
+        c.execute("INSERT INTO login_sessions(token_hash,user_id,kind,expires) VALUES ('synthetic',1,'auth',9999999999)")
+        c.commit()
+        tables=['users','receipts','expenses','login_sessions']
+        columns={t:[r[1] for r in c.execute('PRAGMA table_info('+t+')')] for t in tables}
+        before={t:c.execute('SELECT * FROM '+t).fetchall() for t in tables}
+        apply(c);apply(c)
+        for t in tables:
+            self.assertEqual(c.execute('SELECT '+','.join(columns[t])+' FROM '+t).fetchall(),before[t])
+        self.assertEqual(c.execute('SELECT fx_json FROM expenses').fetchall(),[('',)])
+        for t in ('fx_cache','fx_quotes','fx_history'):
+            self.assertEqual(c.execute('SELECT count(*) FROM '+t).fetchone()[0],0)
+        self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(),[])
+
     def test_recovery_upgrade_and_fuel_source_preserve_old_records(self):
         c = self.connection
         previous = sorted(p for p in Path(migrations.__file__).parent.glob('m[0-9][0-9][0-9]_*.py') if p.name < 'm039_')

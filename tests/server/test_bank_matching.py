@@ -1,4 +1,5 @@
 """Automatic receipt matching and atomic historical matching, using a fake feed."""
+import json
 import unittest
 from unittest.mock import patch
 import test_pocketsmith as feeds
@@ -104,6 +105,50 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(self.call(self.owner,f'receipts/{rid}/bank-matches',self.data()).json['status'],'review')
         self.assertEqual(self.call(self.owner,f'receipts/{rid}/expense',self.data()).status_code,409)
         self.assertIsNone(self.owner.get('/api/expenses').json[0]['receipt_id'])
+
+    def test_fx_reference_bank_override_preserves_receipt_allocation_and_history(self):
+        FakeClient.transactions=[{**purchase(), 'amount':-16}, {**purchase(902), 'amount':-16}]
+        rid=self.ready()
+        original=dict(currency='USD',original_amount='10',effective_date=TODAY,
+                      date_basis='Incurred date reviewed',method='reference',bank_aud='16')
+        reference=dict(rate='1.5625',provider='rba',dataset='Synthetic RBA fixture',
+                       observation_date=TODAY,state='observed',attribution='Synthetic reference')
+        with patch('currency_conversion.reference',return_value=reference):
+            response=self.call(self.owner,'currency/quote',original)
+        self.assertEqual(response.status_code,200,response.json);q=response.json
+        data=self.data(amount='15.63',scope='business',work_percent=20,business_percent=60,
+                       status='review',fx_quote_id=q['id'],fx_confirmed=True)
+        saved=self.call(self.owner,f'receipts/{rid}/expense',data)
+        self.assertEqual(saved.status_code,200,saved.json);eid=saved.json['id']
+        self.assertEqual(self.owner.get('/api/bank-matches/previous').json['matches'],[])
+        self.assertTrue(all(t['expense_id'] is None for t in self.ledger()))
+        override=self.call(self.owner,'currency/quote',dict(original,method='bank',
+            source_note='Final synthetic bank statement',reference_quote_id=q['id']))
+        self.assertEqual(override.status_code,200,override.json)
+        corrected=dict(data,amount='16',fx_quote_id=override.json['id'],
+                       fx_correction_reason='Reviewed actual bank charge',receipt_id=rid)
+        self.assertEqual(self.call(self.owner,f'expenses/{eid}',corrected,'PUT').status_code,200)
+        plan=self.owner.get('/api/bank-matches/previous').json
+        self.assertEqual(plan['matches'],[]);self.assertEqual(plan['ambiguous'],1)
+        self.assertTrue(all(t['expense_id'] is None for t in self.ledger()))
+        rows=self.owner.get('/api/expenses').json;self.assertEqual(len(rows),1)
+        before=rows[0];history=self.owner.get(f'/api/expenses/{eid}/currency-history').json
+        self.assertEqual((before['amount_cents'],before['receipt_id'],before['work_percent'],before['business_percent']),(1600,rid,20,60))
+        snapshot=json.loads(before['fx_json'])
+        self.assertEqual(snapshot['reference_conversion']['aud_cents'],1563)
+        self.assertEqual(snapshot['bank_aud_cents'],1600);self.assertEqual(len(history),2)
+        self.assertEqual(json.loads(history[-1]['before_json'])['aud_cents'],1563)
+        # An explicit selection resolves ambiguity without creating an expense.
+        chosen=self.ledger()[0]
+        linked=self.call(self.owner,'bank-transactions/'+str(chosen['id']),
+                         dict(action='link',version=chosen['version'],expense_id=eid))
+        self.assertEqual(linked.status_code,200,linked.json)
+        after=self.owner.get('/api/expenses').json;self.assertEqual(len(after),1)
+        for key in ('amount_cents','receipt_id','work_percent','business_percent','fx_json'):
+            self.assertEqual(after[0][key],before[key])
+        self.assertEqual(self.owner.get(f'/api/expenses/{eid}/currency-history').json,history)
+        self.assertEqual(sum(t['expense_id']==eid for t in self.ledger()),1)
+        self.assertEqual(self.owner.get('/api/receipts/'+rid).status_code,200)
 
     def test_merchant_identity_is_required(self):
         self.assertTrue(same_merchant('Telstra','VISA TELSTRA PTY LTD AU'))
