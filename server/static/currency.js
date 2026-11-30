@@ -11,7 +11,7 @@ const Currency=(()=>{
   const q=id=>host.querySelector('#fx-'+id), value=id=>q(id).value;
   const invalidate=()=>{preview=null;q('confirm').checked=false;q('result').textContent='Details changed. Preview and review again.';};
   q('enabled').onchange=()=>{q('fields').hidden=!q('enabled').checked;};
-  host.querySelectorAll('input,select').forEach(e=>{if(!['fx-enabled','fx-confirm'].includes(e.id))e.addEventListener('input',invalidate);});
+  host.querySelectorAll('input,select').forEach(e=>{if(!['fx-enabled','fx-confirm','fx-reason'].includes(e.id))e.addEventListener('input',invalidate);});
   date.addEventListener('input',invalidate);
   q('history')?.addEventListener('click',async()=>{try{const h=await api(`expenses/${existing.id}/currency-history`);q('history-output').hidden=false;q('history-output').textContent=JSON.stringify(h,null,2);}catch(e){toast(e.message);}});
   q('preview').onclick=async()=>{
