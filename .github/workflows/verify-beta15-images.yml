@@ -1,0 +1,39 @@
+name: Verify published beta.15 images
+on:
+  push:
+    branches: [codex/verify-beta15-images]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Wait for and independently verify published beta images
+        env:
+          IMAGE: ghcr.io/chrisk0007/expense-pilot
+          VERSION: 1.0.7-beta.15
+          EXPECTED_REVISION: f2c10dcbe82e27e041b478a8e13a1145f141fe53
+        run: |
+          config=$(mktemp -d)
+          trap 'rm -rf "$config"' EXIT
+          ready=false
+          for attempt in $(seq 1 40); do
+            if docker --config "$config" manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            echo "Waiting for tested beta image ($attempt/40)"
+            sleep 30
+          done
+          test "$ready" = true
+          expected=""
+          for tag in "$VERSION" beta "sha-${EXPECTED_REVISION:0:7}"; do
+            docker --config "$config" pull "$IMAGE:$tag"
+            actual=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$tag")
+            actual="${actual##*@}"
+            if [ -z "$expected" ]; then expected="$actual"; fi
+            test "$actual" = "$expected"
+            docker --config "$config" run --rm --entrypoint python -e VERSION -e EXPECTED_REVISION "$IMAGE:$tag" -c 'import json,os,cryptography; m=json.load(open("/app/legal/source-manifest.json")); assert m["version"]==os.environ["VERSION"]; assert m["revision"]==os.environ["EXPECTED_REVISION"]; assert cryptography.__version__=="51.0.1"; print("Verified source",m["version"],m["revision"],"cryptography",cryptography.__version__)'
+            echo "VERIFIED $IMAGE:$tag $actual"
+          done
