@@ -1,0 +1,35 @@
+name: Cryptography upgrade compatibility
+on:
+  pull_request:
+    branches: [beta]
+  push:
+    branches: [beta]
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Audit pinned application and relay dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install pip-audit
+          "$RUNNER_TEMP/audit/bin/pip-audit" -r server/requirements.txt --progress-spinner off
+          "$RUNNER_TEMP/audit/bin/pip-audit" -r deploy/push-relay/requirements.txt --progress-spinner off
+      - name: Generate disposable old-library fixtures
+        run: |
+          python -m venv "$RUNNER_TEMP/crypto-old"
+          "$RUNNER_TEMP/crypto-old/bin/pip" install cryptography==50.0.2
+          mkdir -p "$RUNNER_TEMP/crypto-compat"
+          "$RUNNER_TEMP/crypto-old/bin/python" tests/crypto/generate.py "$RUNNER_TEMP/crypto-compat/fixture.json"
+      - name: Build refreshed server and verify existing ciphertext
+        run: |
+          docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" -t crypto-server:test .
+          docker run --rm --entrypoint python -v "$PWD/tests/crypto:/compat-tests:ro" -v "$RUNNER_TEMP/crypto-compat:/compat:ro" crypto-server:test /compat-tests/verify.py /compat/fixture.json server
+      - name: Build refreshed relay and verify signing compatibility
+        run: |
+          docker build --pull -t crypto-relay:test deploy/push-relay
+          docker run --rm --entrypoint python -v "$PWD/tests/crypto:/compat-tests:ro" -v "$RUNNER_TEMP/crypto-compat:/compat:ro" crypto-relay:test /compat-tests/verify.py /compat/fixture.json relay
+          docker run --rm --entrypoint python -v "$PWD/tests/relay:/relay/tests:ro" crypto-relay:test -m unittest discover -s tests -v
