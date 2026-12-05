@@ -1,4 +1,7 @@
 {
+  "1.0.7-beta.15": [
+    "Refresh server and optional relay cryptography to 51.0.1 with existing encrypted credentials and keys preserved. No data migration or live deployment."
+  ],
   "1.0.7-beta.14": [
     "Log actual domestic or overseas overnight costs without attaching a receipt. Keep actual costs, allowances and evidence review separate.",
     "Manual costs start as To review. Allowances, ATO reasonable amounts and tax-claim confirmation remain separate; saving without an attachment does not establish a receipt exemption.",
@@ -6,12 +9,12 @@
   ],
   "1.0.7-beta.13": [
     "Recover your password through a verified mailbox. Two-factor authentication remains required, and successful recovery revokes existing sessions. Owners can initiate a tax-agent reset after reauthentication.",
-    "Review passive intrusion events in Settings → Security. Monitoring is the default; temporary source blocking is optional.",
-    "Keep fuel odometer readings labelled estimated, confirmed dashboard or unknown through editing, reports and CSV. Existing readings remain unknown until explicitly confirmed. Adds migrations m039–m041."
+    "Review passive intrusion events in Settings \u2192 Security. Monitoring is the default; temporary source blocking is optional.",
+    "Keep fuel odometer readings labelled estimated, confirmed dashboard or unknown through editing, reports and CSV. Existing readings remain unknown until explicitly confirmed. Adds migrations m039\u2013m041."
   ],
   "1.0.7-beta.12": [
     "Enter odometer and drive-split dates as DD/MM/YYYY with a separate time field and the existing calendar. Sign-in times use your workspace timezone.",
-    "Verify ownership of your account email in Settings → Security. Existing sessions and account recovery remain available.",
+    "Verify ownership of your account email in Settings \u2192 Security. Existing sessions and account recovery remain available.",
     "Add durable API rate limits, stricter request/password validation, safer logs and tighter credential exclusions. This update adds migration m038."
   ],
   "1.0.7-beta.11": [
@@ -29,7 +32,7 @@
     "Choose the client on each new invoice, preview payment receipts and outgoing billing emails, and use sequential invoice numbers with the invoice prefix."
   ],
   "1.0.7-beta.8": [
-    "Choose combined allocated expenses, business expenses, employment expenses, business income or employment income in Overview’s year comparison.",
+    "Choose combined allocated expenses, business expenses, employment expenses, business income or employment income in Overview\u2019s year comparison.",
     "See the same measure in View monthly figures. Annual employment statements appear separately in the full financial-year view."
   ],
   "1.0.7-beta.7": [

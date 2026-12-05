@@ -4,6 +4,12 @@ Prerelease changes, newest first. Entries describe the version at the time; use 
 
 The beta.1–beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.md).
 
+## 1.0.7-beta.15 — Cryptographic dependency refresh (2026-12-05)
+
+- Update server and optional push-relay cryptography from 50.0.2 to 51.0.1. Existing credential formats, encryption keys, sessions and records remain unchanged; no migration or key rotation.
+- Refresh the existing Python 3.12 base during CI, audit both requirements, and verify old-library synthetic encrypted credentials and relay signing before the normal API/browser gates.
+- This server beta does not update stable, iOS or a live installation. Existing publication workflows remain unchanged.
+
 ## 1.0.7-beta.14 — Manual overnight costs and currency review (2026-11-30)
 
 - Add opt-in reviewed currency conversion across manual expenses, receipt review and overnight costs, with frozen snapshots, separate bank AUD and correction history. See [coverage and limitations](currency-conversion.md).
