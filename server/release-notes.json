@@ -1,4 +1,8 @@
 {
+  "1.0.7-beta.16": [
+    "Web password resets require a verified mailbox and an enrolled authenticator or unused recovery code. Owners also verify their own second factor when requesting a tax-agent reset. Accounts without 2FA can use terminal recovery.",
+    "Fix verification of published Docker beta images and update the installation instructions."
+  ],
   "1.0.7-beta.15": [
     "Refresh server and optional relay cryptography to 51.0.1 with existing encrypted credentials and keys preserved. No data migration or live deployment."
   ],

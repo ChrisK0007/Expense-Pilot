@@ -35,7 +35,7 @@ def link_base():
 def eligible(user):
     from app import one
     import billing
-    if not user or not user['active'] or user['role'] not in ('owner', 'tax_agent'):
+    if not user or not user['active'] or not user['totp_enabled'] or user['role'] not in ('owner', 'tax_agent'):
         return False
     proof = one('SELECT email,verified_at FROM email_verification WHERE user_id=?', (user['id'],))
     mail = billing.mail_settings()
@@ -62,7 +62,7 @@ def deliver(app, user_id, email, verifier, token, base):
         try:
             state, _ = billing.deliver(email, 'Reset your Expense Pilot password',
                 'A password reset was requested for your account.\n\n' + base + '/#/reset-password?token=' + token +
-                '\n\nThis link expires in 15 minutes and works once. Your authenticator or an unused recovery code is still required if two-factor authentication is enabled. '
+                '\n\nThis link expires in 15 minutes and works once. Enter a code from your authenticator or an unused recovery code to complete the reset. '
                 'Your password and sessions are unchanged until you complete the reset. If you did not request this, ignore this email.')
         except Exception:
             state = 'failed'
@@ -130,11 +130,12 @@ def register(app, auth):
         db().execute('BEGIN IMMEDIATE')
         owner = security.current_user()
         security.check_password(owner, data.get('password'))
-        if owner['totp_enabled']:
-            security.factor(owner, data.get('code'))
+        if not owner['totp_enabled']:
+            fail('Enable two-factor authentication in Settings before requesting a tax-agent password reset.', 403)
+        security.factor(owner, data.get('code'))
         user = one('SELECT * FROM users WHERE id=? AND role=?', (uid, 'tax_agent'))
         if not eligible(user):
-            fail('Web recovery requires an active tax agent with a verified mailbox, configured SMTP and a secure login address. Terminal recovery remains available.', 409)
+            fail('Web recovery requires an active tax agent with two-factor authentication and a verified mailbox, configured SMTP and a secure login address. Terminal recovery remains available.', 409)
         if not reserve('recovery-account|' + user['email'], None):
             fail('Reset requests are limited to three per hour. Try later.', 429)
         audit('tax agent password reset requested', uid)
@@ -158,8 +159,7 @@ def register(app, auth):
         hashed = newpass(data.get('password'))
         if security.password_matches(user['password'], data.get('password')):
             fail('Choose a new password different from your current password.')
-        if user['totp_enabled']:
-            security.factor(user, data.get('code'))
+        security.factor(user, data.get('code'))
         db().execute("UPDATE users SET password=?,version=version+1,must_change_password=0,invite_expires=0 WHERE id=?", (hashed, user['id']))
         db().execute('DELETE FROM notification_devices WHERE user_id=?', (user['id'],))
         db().execute('DELETE FROM login_sessions WHERE user_id=?', (user['id'],))

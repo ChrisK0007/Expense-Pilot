@@ -15,6 +15,11 @@ import security
 
 
 class RecoveryTest(unittest.TestCase):
+    secret = 'JBSWY3DPEHPK3PXP'
+
+    def factor_code(self):
+        return security.totp(self.secret, int(security.clock()) // 30)
+
     call = base.AppTest.call
     login = base.AppTest.login
 
@@ -24,6 +29,8 @@ class RecoveryTest(unittest.TestCase):
             billing.save_settings('email', {**billing.DEFAULT_MAIL, 'host': 'smtp.example.test', 'from_email': 'owner@example.test'})
             billing.save_settings('access', {'login_url': 'https://expenses.example.test'})
             db().execute("INSERT INTO email_verification(user_id,email,verified_at) SELECT id,email,1 FROM users WHERE role IN ('owner','tax_agent')")
+            db().execute("UPDATE users SET totp_enabled=1,totp_secret=? WHERE role IN ('owner','tax_agent')",
+                         (security.box().encrypt(self.secret.encode()).decode(),))
             db().commit()
         self.mail = patch('billing.deliver', return_value=('sent', '')).start()
         self.addCleanup(patch.stopall)
@@ -52,6 +59,10 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(self.owner.get('/api/session').json['user']['role'], 'owner')
         self.assertEqual(self.call(self.anonymous, 'password-reset/confirm', {'token': token, 'password': 'short'}).status_code, 400)
         good = {'token': token, 'password': 'Recovered-password-123'}
+        for invalid in [None, 'invalid']:
+            self.assertEqual(self.call(self.anonymous, 'password-reset/confirm', dict(good, code=invalid)).status_code, 401)
+        self.assertIsNotNone(self.owner.get('/api/session').json['user'])
+        good['code'] = self.factor_code()
         self.assertEqual(self.call(self.anonymous, 'password-reset/confirm', good).status_code, 200)
         self.assertIsNone(self.owner.get('/api/session').json['user'])
         self.assertEqual(self.call(self.anonymous, 'password-reset/confirm', good).status_code, 400)
@@ -95,7 +106,7 @@ class RecoveryTest(unittest.TestCase):
         path = f'users/{uid}/password-reset'
         self.assertEqual(self.call(self.agent, path, {'password': 'Testing-password-123'}).status_code, 403)
         self.assertEqual(self.call(self.owner, path, {'password': 'wrong'}).status_code, 403)
-        self.assertEqual(self.call(self.owner, path, {'password': 'Owner-password-123'}).status_code, 200)
+        self.assertEqual(self.call(self.owner, path, {'password': 'Owner-password-123', 'code': self.factor_code()}).status_code, 200)
         self.assertEqual(self.mail.call_args.args[0], 'agent@example.test')
         token = self.token()
         data = {'token': token, 'password': 'Recovered-agent-password-123'}
@@ -132,13 +143,43 @@ class RecoveryTest(unittest.TestCase):
             uid = db().execute("SELECT id FROM users WHERE email='agent@example.test'").fetchone()[0]
         with patch('password_recovery.enqueue', return_value=False):
             self.assertEqual(self.request().json, {'message': recovery.MESSAGE})
-            response = self.call(self.owner, f'users/{uid}/password-reset', {'password': 'Owner-password-123'})
+            response = self.call(self.owner, f'users/{uid}/password-reset', {'password': 'Owner-password-123', 'code': self.factor_code()})
             self.assertEqual(response.status_code, 503)
             with app.app_context():
                 self.assertEqual(db().execute('SELECT count(*) FROM password_resets').fetchone()[0], 0)
                 self.assertEqual(db().execute('SELECT sum(count) FROM recovery_requests').fetchone()[0], 3)
         self.assertEqual(self.owner.get('/api/session').json['user']['role'], 'owner')
         self.assertEqual(self.agent.get('/api/session').json['user']['role'], 'tax_agent')
+
+    def test_verified_account_without_enrolment_cannot_request_or_use_existing_link(self):
+        self.request()
+        token = self.token()
+        self.mail.reset_mock()
+        with app.app_context():
+            db().execute("UPDATE users SET totp_enabled=0 WHERE role='owner'")
+            uid = db().execute("SELECT id FROM users WHERE email='agent@example.test'").fetchone()[0]
+            db().commit()
+        self.assertEqual(self.request().json, self.request('unknown@example.test').json)
+        self.mail.assert_not_called()
+        result = self.call(self.anonymous, 'password-reset/confirm',
+                           {'token': token, 'password': 'Recovered-password-123', 'code': self.factor_code()})
+        self.assertEqual(result.status_code, 400)
+        self.assertIsNotNone(self.owner.get('/api/session').json['user'])
+        result = self.call(self.owner, f'users/{uid}/password-reset',
+                           {'password': 'Owner-password-123', 'code': self.factor_code()})
+        self.assertEqual(result.status_code, 403)
+        self.mail.assert_not_called()
+
+    def test_owner_cannot_send_reset_to_agent_without_enrolment(self):
+        with app.app_context():
+            db().execute("UPDATE users SET totp_enabled=0 WHERE email='agent@example.test'")
+            uid = db().execute("SELECT id FROM users WHERE email='agent@example.test'").fetchone()[0]
+            db().commit()
+        result = self.call(self.owner, f'users/{uid}/password-reset',
+                           {'password': 'Owner-password-123', 'code': self.factor_code()})
+        self.assertEqual(result.status_code, 409)
+        self.mail.assert_not_called()
+        self.assertIsNotNone(self.agent.get('/api/session').json['user'])
 
     def test_owner_mfa_required_to_initiate_reset(self):
         secret = 'JBSWY3DPEHPK3PXP'
