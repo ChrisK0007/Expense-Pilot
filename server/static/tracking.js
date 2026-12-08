@@ -1,8 +1,6 @@
 'use strict';
 const Tracking=(()=>{
- let journeys=[],vehicleFilter='',search='',scope='all',fy='all';
  const km=m=>new Intl.NumberFormat('en-AU',{minimumFractionDigits:1,maximumFractionDigits:1}).format(m/1000);
- const go=()=>navigate('vehicles');
  async function categoryForm(selected=null){
   modal('Expense categories',`<p class="muted">Rename categories across the web workspace. Existing expenses, budgets and rules keep their links. Older mobile apps may show the original names.</p><div class="category-list">${S.categories.map(c=>`<div class="category-entry"><span>${esc(categoryLabel(c))}</span>${owner()?`<button type="button" class="ghost rename-category" data-category="${esc(c)}" aria-label="Rename ${esc(categoryLabel(c))}">Rename</button>`:''}</div>`).join('')}</div>${bookkeeper()?`<form id="category-form">${field('New category name','category_name','text','','required maxlength="80"')}<button type="submit">Create category</button></form>`:''}`);
   document.querySelectorAll('.rename-category').forEach(b=>b.onclick=()=>{const key=b.dataset.category,previous=categoryLabel(key);modal('Rename expense category',`<form id="rename-category-form">${field('Category name','category_name','text',previous,'required maxlength="80"')}<p class="footnote">Existing expenses, item breakdowns, budgets and rules use this name automatically.</p><button type="submit">Save name</button></form>`);formHandler('#rename-category-form',async d=>{const r=await api('categories/rename',{category:key,name:d.category_name,previous},'PUT');S.category_labels=r.labels;render();await categoryForm(selected);toast('Category renamed.');});});
@@ -23,17 +21,135 @@ const Tracking=(()=>{
   $('#settings-receipts-cards').insertAdjacentHTML('beforeend',`<section class="card tracking-settings"><h3>Categories & receipt sorting</h3><p class="muted">Manage expense categories and your home base for overnight suggestions.</p><div class="settings-options"><button class="secondary" id="category-settings">Expense categories →</button>${role()!=='tax_agent'?'<button class="secondary" id="receipt-preferences-settings">Home base & receipt sorting →</button>':''}</div></section>`);
   bind('#category-settings',()=>categoryForm());bind('#receipt-preferences-settings',()=>preferences().catch(e=>toast(e.message)));
  }
+ const vehicleTabs=[
+  ['vehicles','Drives'],
+  ['vehicles/details','Vehicle details & costs'],
+  ['vehicles/reports','Reports'],
+ ];
+ let driveDate='';
+ const filtersByView={
+  vehicles:{search:'',vehicle:'',scope:'all',fy:'all'},
+  'vehicles/details':{search:'',vehicle:'',scope:'all',fy:'all'},
+ };
+ function showDay(date){
+  driveDate=date;
+  return navigate('vehicles');
+ }
  async function vehiclesPage(){
-  $('#content').innerHTML=heading('Vehicles','Journeys, kilometres and vehicle expenses in one place.',editor()?'<button class="secondary" id="add-vehicle" disabled>+ Add vehicle</button><button id="log-journey" disabled>+ Log journey</button>':'');
-  try{[V,journeys]=await Promise.all([api('vehicles'),api('vehicle-journeys')]);if(page!=='vehicles')return;
-   const years=new Set(fyOptions().filter(x=>x[0]!=='all').map(x=>String(x[0])));journeys.forEach(x=>years.add(String(Number(x.date.slice(0,4))-(Number(x.date.slice(5,7))<7?1:0))));
-   $('#content').insertAdjacentHTML('beforeend',`<div class="toolbar trip-filters"><div class="field"><label for="vehicle-search">Search vehicle records</label><input id="vehicle-search" value="${esc(search)}" placeholder="Place, purpose, merchant…"></div>${select('Vehicle filter','vehicle-filter',[['','All vehicles'],...V.map(v=>[v.id,v.name])],vehicleFilter)}${select('Vehicle workspace','vehicle-scope',[['all','All workspaces'],...(role()==='employee'?[['business','Business']]:[['work','Employment'],['business','Business'],['personal','Personal']])],scope)}${select('Vehicle financial year','vehicle-fy',[['all','All financial years'],...[...years].sort().reverse().map(y=>[y,`FY ${y}–${String(Number(y)+1).slice(-2)}`])],fy)}</div><div id="vehicle-results"></div><p class="footnote">Kilometres are records for review; they are not automatically converted into a tax deduction. Vehicle costs are ordinary expenses, counted once in expense totals. Exported journeys include all visible dates and vehicles.</p><a class="button-link secondary" href="/api/vehicle-journeys?format=csv">↓ Export journeys CSV</a> <button class="secondary" id="vehicle-report" ${V.length?'':'disabled'}>Download mileage PDF</button>`);
-   bind('#vehicle-report',mileageReport);bind('#add-vehicle',()=>editVehicle());bind('#log-journey',()=>editJourney());document.querySelectorAll('#add-vehicle,#log-journey').forEach(b=>b.disabled=false);$('#vehicle-search').oninput=e=>{search=e.target.value;draw();};$('#vehicle-filter').onchange=e=>{vehicleFilter=e.target.value;draw();};$('#vehicle-scope').onchange=e=>{scope=e.target.value;draw();};$('#vehicle-fy').onchange=e=>{fy=e.target.value;draw();};draw();
-  }catch(e){toast(e.message);}
+  const view=page;
+  const tabs=vehicleTabs.map(([key,label])=>
+   `<a href="${pageURL(key)}" ${key===view?'class="active" aria-current="page"':''}>${esc(label)}</a>`
+  ).join('');
+  const drives=view==='vehicles',details=view==='vehicles/details';
+  const action=drives?'<button id="log-journey" disabled>+ Log journey</button>':
+   details?'<button id="add-vehicle" disabled>+ Add vehicle</button>':'';
+  $('#content').innerHTML=heading('Vehicles','',editor()?action:'')+
+   `<nav class="page-tabs vehicle-tabs" aria-label="Vehicle views">${tabs}</nav><div id="vehicle-body" aria-busy="true">Loading…</div>`;
+  const root=$('#vehicle-body');
+  try{
+   const vehicles=await api('vehicles');
+   if(!root.isConnected)return;
+   V=vehicles;
+   root.removeAttribute('aria-busy');
+   if(drives){
+    root.innerHTML='<section class="panel workflow-panel" id="workflow-body">Loading…</section><details class="section-tools" id="journey-history"><summary>Journey history</summary><div id="journey-register"></div></details>';
+    const date=driveDate||today();
+    bind('#log-journey',()=>editJourney(null,null,date));
+    if($('#log-journey'))$('#log-journey').disabled=false;
+    const history=root.querySelector('#journey-history');
+    history.ontoggle=async()=>{
+     const register=history.querySelector('#journey-register');
+     if(!history.open||register.hasChildNodes())return;
+     register.textContent='Loading…';
+     try{
+      const records=await api('vehicle-journeys');
+      if(register.isConnected)renderRegister(register,records,view);
+     }catch(e){if(register.isConnected){register.textContent='';history.open=false;toast(e.message);}}
+    };
+    await Workflows.journeys(root.querySelector('#workflow-body'),date);
+   }else if(details){
+    bind('#add-vehicle',()=>editVehicle());
+    if($('#add-vehicle'))$('#add-vehicle').disabled=false;
+    renderRegister(root,E.filter(e=>e.vehicle_id),view);
+   }else{
+    renderReports(root);
+   }
+  }catch(e){if(root.isConnected){root.removeAttribute('aria-busy');root.innerHTML=`<p class="error">${esc(e.message)}</p>`;}}
+ }
+ function renderRegister(root,records,view){
+  const details=view==='vehicles/details',filter=filtersByView[view];
+  const years=new Set(fyOptions().filter(([y])=>y!=='all').map(([y])=>Number(y)));
+  records.forEach(r=>years.add(Number(r.date.slice(0,4))-(Number(r.date.slice(5,7))<7?1:0)));
+  if(!V.some(v=>String(v.id)===filter.vehicle))filter.vehicle='';
+  root.innerHTML=`<div class="toolbar trip-filters">
+   ${field(details?'Search vehicle expenses':'Search journeys','vehicle-search','search',filter.search)}
+   ${select('Vehicle filter','vehicle-filter',[['','All vehicles'],...V.map(v=>[v.id,v.name])],filter.vehicle)}
+   ${select('Vehicle workspace','vehicle-scope',[['all','All workspaces'],...(role()==='employee'?[['business','Business']]:[['work','Employment'],['business','Business'],['personal','Personal']])],filter.scope)}
+   ${select('Vehicle financial year','vehicle-fy',[['all','All financial years'],...[...years].sort((a,b)=>b-a).map(y=>[y,`FY ${y}–${String(y+1).slice(-2)}`])],filter.fy)}
+   </div><div id="vehicle-results"></div>`;
+  const results=root.querySelector('#vehicle-results');
+  function draw(){
+   const bounds=filter.fy==='all'?null:fyBounds(filter.fy),query=filter.search.trim().toLowerCase();
+   const vehicles=V.filter(v=>!filter.vehicle||String(v.id)===filter.vehicle);
+   const matching=records.filter(r=>{
+    if(filter.vehicle&&String(r.vehicle_id)!==filter.vehicle)return false;
+    if(bounds&&(r.date<bounds[0]||r.date>bounds[1]))return false;
+    if(filter.scope!=='all'&&!(details?Splits.matches(r,filter.scope):r.scope===filter.scope))return false;
+    const searchable=details?[r.merchant,r.notes,r.category,V.find(v=>v.id===r.vehicle_id)?.name]:[r.origin,r.destination,r.purpose,r.vehicle,r.owner];
+    return searchable.join(' ').toLowerCase().includes(query);
+   });
+   if(details)drawDetails(results,vehicles,matching);else drawHistory(results,matching);
+  }
+  for(const [id,key] of [['vehicle-search','search'],['vehicle-filter','vehicle'],['vehicle-scope','scope'],['vehicle-fy','fy']]){
+   const input=root.querySelector('#'+id);
+   input.addEventListener(key==='search'?'input':'change',()=>{filter[key]=input.value;draw();});
+  }
+  draw();
+ }
+ function drawHistory(root,trips){
+  root.innerHTML=WorkspaceUI.metrics([
+   ['Distance recorded',km(trips.reduce((n,j)=>n+j.distance_m,0))+' km','Matching journeys','car'],
+   ['Work / business kilometres',km(trips.reduce((n,j)=>n+(j.scope==='personal'?0:j.distance_m*j.percent/100),0))+' km','Allocated distance','reports'],
+  ])+`<section class="panel vehicle-table"><div class="panel-header"><h2>Journeys</h2><span>${trips.length} records</span></div>
+   <div class="table-wrap"><table><thead><tr><th>Date / vehicle</th><th>Route &amp; purpose</th><th>Workspace</th><th>Distance</th><th>Use</th><th></th></tr></thead>
+   <tbody>${trips.map(j=>`<tr><td>${esc(dateAU(j.date))}<br><small>${esc(j.vehicle)}</small></td><td>${esc(j.origin||'—')} → ${esc(j.destination||'—')}<br><small>${esc(j.purpose)}</small></td>
+    <td>${scopeName(j.scope)}</td><td>${km(j.distance_m)} km</td><td>${j.percent}%</td><td>${editor()?`<button class="ghost edit-journey" data-id="${j.id}">Edit journey</button>`:''}</td></tr>`).join('')}</tbody></table>
+    ${trips.length?'':'<p class="empty">No matching journeys.</p>'}</div></section>`;
+  root.querySelectorAll('.edit-journey').forEach(b=>b.onclick=()=>editJourney(trips.find(j=>j.id===Number(b.dataset.id))));
+ }
+ function drawDetails(root,vehicles,costs){
+  root.innerHTML=`<div class="grid3">${vehicles.map(v=>`<section class="card">
+   <div class="section-title"><h2>${esc(v.name)}</h2>${editor()?actionMenu('Vehicle actions for '+v.name,`<button class="edit-vehicle" data-id="${v.id}">Edit vehicle</button>`):''}</div>
+   <p>${esc(v.registration||'Registration not set')} · ${esc(v.owner)}</p>${v.notes?`<p>${esc(v.notes)}</p>`:''}
+   <p><strong>${v.odometer_estimate_m==null?'No odometer baseline':km(v.odometer_estimate_m)+' km'}</strong>${v.odometer_estimate_m==null?'':' · estimated odometer'}</p>
+   ${v.odometer_ambiguous_trips?`<p class="footnote">${v.odometer_ambiguous_trips} trip(s) need timing review for the odometer.</p>`:''}
+   <button class="secondary vehicle-odometer" data-id="${v.id}">Odometer log</button>
+   <button class="secondary vehicle-running-costs" data-id="${v.id}">Running costs</button>
+   ${editor()?`<button class="secondary vehicle-add-expense" data-id="${v.id}">+ Vehicle expense</button>`:''}</section>`).join('')}</div>
+   ${!V.length?'<section class="panel empty"><h2>Add your first vehicle</h2></section>':''}
+   <section class="panel vehicle-table"><div class="panel-header"><h2>Vehicle expenses</h2><span>${costs.length} records · ${money(costs.reduce((sum,e)=>sum+e.amount_cents,0))}</span></div>${table(costs)}</section>`;
+  root.querySelectorAll('.vehicle-running-costs').forEach(b=>b.onclick=()=>showRunningCosts(Number(b.dataset.id)).catch(e=>toast(e.message)));
+  root.querySelectorAll('.vehicle-odometer').forEach(b=>b.onclick=()=>odometerLog(Number(b.dataset.id)));
+  root.querySelectorAll('.edit-vehicle').forEach(b=>b.onclick=()=>editVehicle(V.find(v=>v.id===Number(b.dataset.id))));
+  root.querySelectorAll('.vehicle-add-expense').forEach(b=>b.onclick=()=>{
+   const vehicle=V.find(v=>v.id===Number(b.dataset.id));
+   expenseModal(null,null,{vehicle_id:vehicle.id,category:'Vehicle expenses',scope:vehicle.owner_role==='employee'?'business':'work',percent:100,amount_cents:0});
+  });
+  tableEvents();
+ }
+ function renderReports(root){
+  root.innerHTML=`<div class="grid2">
+   <section class="card"><h2>Mileage reports</h2><p>Download a mileage PDF for one vehicle and period, or export all visible journeys as a CSV.</p>
+    <button class="secondary" id="vehicle-report" ${V.length?'':'disabled'}>Download mileage PDF</button>
+    <a class="button-link secondary" href="/api/vehicle-journeys?format=csv">Export journeys CSV</a></section>
+   <section class="card"><h2>Vehicle method comparison</h2><p>Compare logbook and cents-per-kilometre estimates for a vehicle and financial year.</p>
+    ${V.length?select('Vehicle to compare','compare-vehicle',V.map(v=>[v.id,v.name]),V[0].id)+'<button class="secondary" id="vehicle-compare">Compare vehicle methods</button>':'<a href="#/vehicles/details">Add a vehicle in Vehicle details &amp; costs</a>'}</section></div>`;
+  bind('#vehicle-report',mileageReport);
+  bind('#vehicle-compare',()=>Planning.compare(Number($('#compare-vehicle').value)));
  }
  function mileageReport(){
-  const currentYear=Number(today().slice(0,4))-(Number(today().slice(5,7))<7?1:0),range=fyBounds(fy==='all'?currentYear:fy);
-  modal('Mileage report',`<form id="mileage-report-form">${select('Vehicle','report_vehicle',V.map(v=>[v.id,`${v.name}${v.registration?' · '+v.registration:''}`]),vehicleFilter||V[0]?.id)}<div class="grid2">${field('From date','from','date',range[0],'required')}${field('To date','to','date',range[1],'required')}</div>${select('Journeys to include','scope',[['all','All workspaces'],['work','Employment'],['business','Business'],['personal','Personal']],scope)}${field('Reimbursement rate (AUD per km, optional)','rate','number','','min="0" max="1000" step="0.0001" placeholder="Leave blank for distances only"')}<p class="footnote">Choose the report period above. The page search is not applied. An optional rate estimates reimbursement for allocated employment/business kilometres; it does not set an ATO tax rate or change your tax forecast.</p><div class="modal-footer"><button type="submit">Download PDF</button></div></form>`);
+  const currentYear=Number(today().slice(0,4))-(Number(today().slice(5,7))<7?1:0),range=fyBounds(currentYear);
+  modal('Mileage report',`<form id="mileage-report-form">${select('Vehicle','report_vehicle',V.map(v=>[v.id,`${v.name}${v.registration?' · '+v.registration:''}`]),V[0]?.id)}<div class="grid2">${field('From date','from','date',range[0],'required')}${field('To date','to','date',range[1],'required')}</div>${select('Journeys to include','scope',[['all','All workspaces'],['work','Employment'],['business','Business'],['personal','Personal']],'all')}${field('Reimbursement rate (AUD per km, optional)','rate','number','','min="0" max="1000" step="0.0001" placeholder="Leave blank for distances only"')}<p class="footnote">Choose the report period above. An optional rate estimates reimbursement for allocated employment/business kilometres; it does not set an ATO tax rate or change your tax forecast.</p><div class="modal-footer"><button type="submit">Download PDF</button></div></form>`);
   formHandler('#mileage-report-form',async p=>{
    if(p.from>p.to)throw Error('To date must be on or after From date.');
    const query=new URLSearchParams({from:p.from,to:p.to,scope:p.scope,rate:p.rate});
@@ -41,16 +157,6 @@ const Tracking=(()=>{
    if(!response.ok){const error=await response.json();throw Error(error.error||'Unable to generate report.');}
    const link=document.createElement('a'),url=URL.createObjectURL(await response.blob());link.href=url;link.download=`expense-pilot-mileage-${p.from}-${p.to}.pdf`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);$('#modal').close();toast('Mileage report downloaded.');
   });
- }
- function draw(){
-  const bounds=fy==='all'?null:fyBounds(fy),q=search.toLowerCase(),matches=x=>(!vehicleFilter||String(x.vehicle_id)===vehicleFilter)&&(x.amount_cents!=null?Splits.matches(x,scope):scope==='all'||x.scope===scope)&&(!bounds||x.date>=bounds[0]&&x.date<=bounds[1]);
-  const trips=journeys.filter(x=>matches(x)&&[x.origin,x.destination,x.purpose,x.vehicle,x.owner].join(' ').toLowerCase().includes(q));
-  const costs=E.filter(x=>x.vehicle_id&&matches(x)&&[x.merchant,x.notes,x.category,V.find(v=>v.id===x.vehicle_id)?.name].join(' ').toLowerCase().includes(q));
-  $('#vehicle-results').innerHTML=`<div class="cards"><section class="card feature"><div class="label">Distance recorded</div><div class="metric">${km(trips.reduce((n,x)=>n+x.distance_m,0))} <small>km</small></div></section><section class="card"><div class="label">Work / business kilometres</div><div class="metric">${km(trips.reduce((n,x)=>n+x.distance_m*x.percent/100,0))} <small>km</small></div></section><section class="card"><div class="label">Vehicle costs</div><div class="metric">${money(costs.reduce((n,x)=>n+x.amount_cents,0))}</div></section></div><div class="grid3">${V.filter(v=>!vehicleFilter||String(v.id)===vehicleFilter).map(v=>`<section class="card"><div class="section-title"><h2>${esc(v.name)}</h2>${actionMenu('Vehicle actions for '+v.name,editor()?`<button class="edit-vehicle" data-id="${v.id}">Edit vehicle</button><button class="vehicle-add-expense" data-id="${v.id}">Add vehicle expense</button><button class="vehicle-add-journey" data-id="${v.id}">Log journey</button><button class="vehicle-odometer" data-id="${v.id}">Odometer log</button>`:'<span>Read-only access</span>')}</div><p>${esc(v.registration||'Registration not set')} · ${esc(v.owner)}</p><p>${esc(v.notes)}</p><p><strong>${v.odometer_estimate_m==null?"No odometer baseline":km(v.odometer_estimate_m)+" km"}</strong>${v.odometer_estimate_m==null?"":" · estimated odometer"}</p>${v.odometer_ambiguous_trips?`<p class="footnote">${v.odometer_ambiguous_trips} trip(s) need timing review for the odometer.</p>`:""}<button class="secondary vehicle-odometer" data-id="${v.id}">Odometer log</button><button class="secondary vehicle-running-costs" data-id="${v.id}">Running costs</button><button class="secondary vehicle-compare" data-id="${v.id}">Compare vehicle methods</button>${editor()?`<button class="secondary vehicle-add-expense" data-id="${v.id}">+ Vehicle expense</button>`:''}</section>`).join('')}</div>${!V.length?'<section class="panel empty"><h2>Add your first vehicle</h2><p>Keep journeys and running costs together.</p></section>':''}<section class="panel vehicle-table"><div class="panel-header"><h2>Journeys</h2><span>${trips.length} records</span></div><div class="table-wrap"><table><thead><tr><th>Date / vehicle</th><th>Route & purpose</th><th>Workspace</th><th>Distance</th><th>Use</th><th></th></tr></thead><tbody>${trips.map(x=>`<tr><td>${esc(dateAU(x.date))}<br><small>${esc(x.vehicle)}</small></td><td>${esc(x.origin||'—')} → ${esc(x.destination||'—')}<br><small>${esc(x.purpose)}</small></td><td>${scopeName(x.scope)}</td><td>${km(x.distance_m)} km</td><td>${x.percent}%</td><td>${editor()?`<button class="ghost edit-journey" data-id="${x.id}">Edit journey</button>`:''}</td></tr>`).join('')}</tbody></table>${trips.length?'':'<p class="empty">No matching journeys.</p>'}</div></section><section class="panel vehicle-table"><div class="panel-header"><h2>Vehicle expenses</h2><span>${costs.length} records</span></div>${table(costs)}</section>`;
-  document.querySelectorAll('.vehicle-running-costs').forEach(b=>b.onclick=()=>showRunningCosts(Number(b.dataset.id)).catch(e=>toast(e.message)));
-  document.querySelectorAll('.vehicle-compare').forEach(b=>b.onclick=()=>Planning.compare(Number(b.dataset.id)));
-  document.querySelectorAll('.vehicle-odometer').forEach(b=>b.onclick=()=>odometerLog(Number(b.dataset.id)));
-  tableEvents();document.querySelectorAll('.edit-vehicle').forEach(b=>b.onclick=()=>editVehicle(V.find(v=>v.id===Number(b.dataset.id))));document.querySelectorAll('.edit-journey').forEach(b=>b.onclick=()=>editJourney(journeys.find(x=>x.id===Number(b.dataset.id))));document.querySelectorAll('.vehicle-add-journey').forEach(b=>b.onclick=()=>editJourney(null,Number(b.dataset.id)));document.querySelectorAll('.vehicle-add-expense').forEach(b=>b.onclick=()=>expenseModal(null,null,{vehicle_id:Number(b.dataset.id),category:'Vehicle expenses',scope:V.find(v=>v.id===Number(b.dataset.id))?.owner_role==='employee'?'business':'work',percent:100,amount_cents:0}));
  }
  function fuelFields(expense,{markFromReceipt=false}={}){
   const saved=expense.fuel_details||{};
@@ -164,7 +270,7 @@ const Tracking=(()=>{
   const vehicle=V.find(item=>item.id===vid);
   const path=`vehicles/${vid}/running-costs`;
   const result=await api(path+'?'+new URLSearchParams(range));
-  if(page!=='vehicles'||!vehicle)return;
+  if(page!=='vehicles/details'||!vehicle)return;
   const period={from:result.start,to:result.end};
   const reopen=()=>showRunningCosts(vid,period,showExpenses);
   const units=new Intl.NumberFormat('en-AU',{minimumFractionDigits:2,maximumFractionDigits:3});
@@ -236,15 +342,16 @@ const Tracking=(()=>{
   formHandler('#odometer-form',async d=>{await api('vehicles/'+vid+'/odometer'+(r?'/'+r.id:''),{reading:d.reading,recorded_local:d.reading_date+'T'+d.reading_time,occurrence:d.occurrence,notes:d.notes,...(r?{version:r.version}:{})},r?'PUT':'POST');await vehiclesPage();await odometerLog(vid);toast('Odometer reading saved.');});
   bind('#delete-odometer',async()=>{if(!confirm('Delete this actual reading and recalculate the estimate?'))return;try{await api('vehicles/'+vid+'/odometer/'+r.id,{version:r.version},'DELETE');await vehiclesPage();await odometerLog(vid);}catch(e){toast(e.message);}});
  }
- function editVehicle(v=null){
+ function editVehicle(v=null,onSaved=null){
   modal(v?'Edit vehicle':'Add vehicle',`<form id="vehicle-form">${field('Vehicle name','name','text',v?.name||'','required maxlength="100" placeholder="e.g. Kia Cerato"')}${field('Registration','registration','text',v?.registration||'','maxlength="30"')}${field('Vehicle notes','notes','text',v?.notes||'','maxlength="1000"')}<div class="modal-footer">${v?'<button class="danger" type="button" id="delete-vehicle">Delete vehicle</button>':''}<button type="submit">Save vehicle</button></div></form>`);
-  formHandler('#vehicle-form',async d=>{await api('vehicles'+(v?'/'+v.id:''),d,v?'PUT':'POST');$('#modal').close();await refresh();go();toast('Vehicle saved.');});bind('#delete-vehicle',async()=>{if(!confirm('Delete this vehicle? Vehicles with linked records cannot be deleted.'))return;try{await api('vehicles/'+v.id,{},'DELETE');$('#modal').close();await refresh();go();}catch(e){toast(e.message);}});
+  formHandler('#vehicle-form',async d=>{const saved=await api('vehicles'+(v?'/'+v.id:''),d,v?'PUT':'POST');$('#modal').close();await refresh();await vehiclesPage();if(onSaved)onSaved(saved.id);toast('Vehicle saved.');});bind('#delete-vehicle',async()=>{if(!confirm('Delete this vehicle? Vehicles with linked records cannot be deleted.'))return;try{await api('vehicles/'+v.id,{},'DELETE');$('#modal').close();await refresh();await vehiclesPage();}catch(e){toast(e.message);}});
  }
- function editJourney(j=null,vid=null){
-  if(!V.length)return editVehicle();const x=j||{vehicle_id:vid||V[0].id,date:today(),scope:Features.defaultScope(),percent:100};
-  modal(j?'Edit journey':'Log vehicle journey',`<form id="journey-form"><div class="grid2">${select('Vehicle','vehicle_id',V.filter(v=>!j||v.user_id===j.user_id).map(v=>[v.id,v.name]),x.vehicle_id)}${field('Journey date','date','date',x.date,'required')}${field('From location','origin','text',x.origin||'')}${field('To location','destination','text',x.destination||'')}${select('Journey workspace','scope',Features.scopes(x.scope),x.scope)}${field('Work / business use (%)','percent','number',x.percent,'min="0" max="100" required')}</div>${field('Journey purpose','purpose','text',x.purpose||'','maxlength="1000"')}<p class="footnote">Enter both odometer readings, or just the distance. Odometer readings take precedence.</p><div class="grid3">${field('Odometer start (km)','odometer_start','number',x.odometer_start==null?'':x.odometer_start/1000,'min="0" step="0.001"')}${field('Odometer end (km)','odometer_end','number',x.odometer_end==null?'':x.odometer_end/1000,'min="0" step="0.001"')}${field('Distance (km)','distance','number',x.distance_m?x.distance_m/1000:'','min="0.001" step="0.001"')}</div><div class="modal-footer">${j?'<button type="button" class="danger" id="delete-journey">Delete journey</button>':''}<button type="submit">Save journey</button></div></form>`);
+ function editJourney(j=null,vid=null,date=driveDate||today()){
+  if(!V.length)return editVehicle(null,id=>editJourney(null,id,date));const x=j||{vehicle_id:vid||V[0].id,date,scope:Features.defaultScope(),percent:100};
+  const vehicleOwner=V.find(v=>v.id===x.vehicle_id)?.user_id;
+  modal(j?'Edit journey':'Log vehicle journey',`<form id="journey-form"><div class="grid2">${select('Vehicle','vehicle_id',V.filter(v=>!j||v.user_id===vehicleOwner).map(v=>[v.id,v.name]),x.vehicle_id)}${field('Journey date','date','date',x.date,'required')}${field('From location','origin','text',x.origin||'')}${field('To location','destination','text',x.destination||'')}${select('Journey workspace','scope',Features.scopes(x.scope),x.scope)}${field('Work / business use (%)','percent','number',x.percent,'min="0" max="100" required')}</div>${field('Journey purpose','purpose','text',x.purpose||'','maxlength="1000"')}<p class="footnote">Enter both odometer readings, or just the distance. Odometer readings take precedence.</p><div class="grid3">${field('Odometer start (km)','odometer_start','number',x.odometer_start==null?'':x.odometer_start/1000,'min="0" step="0.001"')}${field('Odometer end (km)','odometer_end','number',x.odometer_end==null?'':x.odometer_end/1000,'min="0" step="0.001"')}${field('Distance (km)','distance','number',x.distance_m?x.distance_m/1000:'','min="0.001" step="0.001"')}</div><div class="modal-footer">${j?'<button type="button" class="danger" id="delete-journey">Delete journey</button>':''}<button type="submit">Save journey</button></div></form>`);
   const purposeRule=()=>{const personal=$('#scope').value==='personal';$('#purpose').required=!personal;$('#purpose').previousElementSibling.textContent=personal?'Journey purpose (optional)':'Journey purpose';};$('#scope').addEventListener('change',purposeRule);purposeRule();
-  formHandler('#journey-form',async d=>{await api('vehicle-journeys'+(j?'/'+j.id:''),d,j?'PUT':'POST');$('#modal').close();await vehiclesPage();toast('Journey saved.');});bind('#delete-journey',async()=>{if(!confirm('Delete this journey?'))return;try{await api('vehicle-journeys/'+j.id,{},'DELETE');$('#modal').close();await vehiclesPage();}catch(e){toast(e.message);}});
+  formHandler('#journey-form',async d=>{await api('vehicle-journeys'+(j?'/'+j.id:''),d,j?'PUT':'POST');$('#modal').close();await showDay(d.date);toast('Journey saved.');});bind('#delete-journey',async()=>{if(!confirm('Delete this journey?'))return;try{await api('vehicle-journeys/'+j.id,{},'DELETE');$('#modal').close();await vehiclesPage();}catch(e){toast(e.message);}});
  }
- return {categories:categoryForm,preferences,settings,vehicles:vehiclesPage,fuelFields,bindFuelFields,saveFuelFields};
+ return {categories:categoryForm,preferences,settings,vehicles:vehiclesPage,showDay,editJourney,fuelFields,bindFuelFields,saveFuelFields};
 })();

@@ -4,6 +4,11 @@ Prerelease changes, newest first. Entries describe the version at the time; use 
 
 The beta.1–beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.md).
 
+## 1.0.7-beta.17 — Vehicles and drive review (2026-12-08)
+
+- Vehicles now opens on Drives, where you can log a journey, review the selected day or search journey history. Existing Drive review bookmarks open this tab.
+- Use Vehicle details & costs for vehicle profiles, odometer readings, fuel and expenses. Open Reports for mileage PDFs, journey CSVs and vehicle method comparisons.
+
 ## 1.0.7-beta.16 — Web password recovery and Docker verification (2026-12-08)
 
 - Web password resets require a verified mailbox and an enrolled authenticator or unused recovery code. Owners also verify their own second factor when requesting a tax-agent reset. Accounts without 2FA can use terminal recovery.

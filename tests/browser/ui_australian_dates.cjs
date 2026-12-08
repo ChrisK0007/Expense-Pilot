@@ -21,7 +21,7 @@ const url=process.env.APP_URL||'http://127.0.0.1:8792',output=process.env.UI_OUT
      await page.goto(url+'/#/expenses');await page.getByText(merchant,{exact:true}).first().waitFor();
      assert.equal(await page.locator('#content img[src=x]').count(),0);
      assert.equal(await page.evaluate(()=>window.syntheticXss),undefined);
-     await page.goto(url+'/#/vehicles');
+     await page.goto(url+'/#/vehicles/details');
      await page.locator('.card').filter({has:page.getByRole('heading',{name,exact:true})}).getByRole('button',{name:'Odometer log',exact:true}).click();
      await page.locator('#add-odometer').click();
      assert.equal(await page.locator('#reading_date').getAttribute('placeholder'),'DD/MM/YYYY');

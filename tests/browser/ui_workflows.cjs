@@ -24,12 +24,13 @@ const url=process.env.APP_URL||'http://127.0.0.1:8792',output=process.env.UI_OUT
   await post(`workflows/items/${e.id}`,{token:p.token,items:[{description:'Business stationery',amount:60,category:'Other',work_percent:0,business_percent:100},{description:'Private item',amount:40,category:'Other',work_percent:0,business_percent:0}]},'PUT');
   await page.goto(url+'/#/receipt_items');await page.locator('#workflow-body tr').filter({hasText:'Workflow Stationery'}).getByRole('button',{name:'Edit items',exact:true}).click();
   await page.locator('#items-form .workflow-item').nth(1).waitFor();assert.equal(await page.locator('#items-form .workflow-item').count(),2);await page.getByRole('button',{name:'Save item breakdown',exact:true}).click();await page.locator('#modal').waitFor({state:'hidden'});
-  for(const [parent,route,title] of [['employment','payslip_checks','Payslip checks'],['vehicles','drive_review','Drive review'],['expenses','equipment','Deductions'],['reports','annual_handover','Annual handover'],['reports','adviser_questions','Adviser questions']]){
+  for(const [parent,route,title] of [['employment','payslip_checks','Payslip checks'],['vehicles','vehicles','Drives'],['expenses','equipment','Deductions'],['reports','annual_handover','Annual handover'],['reports','adviser_questions','Adviser questions']]){
    await page.goto(url+'/#/'+parent);
    if(parent==='vehicles'){
     await page.getByRole('heading',{name:'Vehicles',exact:true}).waitFor();
     assert.equal(await page.getByText('Drive tools',{exact:true}).count(),0);
-    await page.locator('nav [data-page=drive_review]:visible').click();
+    assert.equal(await page.locator('nav [data-page=drive_review]').count(),0);
+    assert.equal(await page.locator('.vehicle-tabs [aria-current=page]').innerText(),'Drives');
    }else{
     if(parent!=='expenses')await page.locator('.section-tools summary').click();
     await page.getByRole('link',{name:title,exact:true}).click();

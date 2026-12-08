@@ -41,6 +41,12 @@ const url=process.env.APP_URL||'http://127.0.0.1:8788',output=process.env.UI_OUT
   for(const [key,title] of [['receipts','Inbox'],['trips','Trips & meals'],['vehicles','Vehicles'],['banks','Bank accounts'],['employment','Employment income'],['tax','Tax forecast'],['reports','Expense reports'],['clients','Clients'],['services','Services & prices'],['time','Billable time'],['income','Income report']]){
    await navigate(page,key);await check(key,title);await page.reload();await check(key,title);
   }
+  await page.goto(url+'/#/drive_review');await check('vehicles','Vehicles');await page.locator('#drive-date').waitFor();
+  await page.getByRole('link',{name:'Vehicle details & costs',exact:true}).click();await check('vehicles/details','Vehicle details & costs');
+  await page.getByRole('link',{name:'Reports',exact:true}).click();await check('vehicles/reports','Vehicle reports');
+  await page.reload();await check('vehicles/reports','Vehicle reports');
+  await page.goBack();await check('vehicles/details','Vehicle details & costs');
+  await page.goForward();await check('vehicles/reports','Vehicle reports');
   await page.goto(url+'/#/missing-page');await check('dashboard','Overview');
   // Feature restrictions apply to direct links too, without deleting any records.
   await navigate(page,'settings');await page.locator('[data-settings-jump=workspace]').click();await page.locator('#feature-form [name="business"]').uncheck();

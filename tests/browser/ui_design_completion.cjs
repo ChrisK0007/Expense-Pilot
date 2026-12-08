@@ -56,17 +56,17 @@ const url=process.env.APP_URL||'http://127.0.0.1:8792',output=process.env.UI_OUT
   await page.getByRole('heading',{name:'Invoice design',exact:true}).waitFor();await page.locator('#branding-tab[aria-current=page]').waitFor();await shot('branding');
   await page.getByRole('navigation',{name:'Billing pages',exact:true}).getByRole('button',{name:'Email settings',exact:true}).click();await page.getByRole('button',{name:'Email templates & signature',exact:false}).waitFor();await shot('email-settings');await page.locator('#close-modal').click();
   // All remaining destinations keep the shared shell and remain within a phone viewport.
-  for(const route of ['banks','equipment','drive_review','vehicles','home_office','trips','invoices','quotes','clients','recurring','services','time','income','employment','reports','documents','adviser_questions','tax']){
-   await page.setViewportSize({width:1440,height:1050});await navigate(page,route);
-   const ready={banks:'#feed-filter',equipment:'.equipment-cards',drive_review:'#drive-date',vehicles:'#vehicle-results .cards',home_office:'#home-office-year',trips:'#trip-results .panel',invoices:'#billing-search',quotes:'#billing-search',clients:'#client-search',recurring:'#run-schedules:not([disabled])',services:'#service-search',time:'#time-search',income:'#income-result table',employment:'#employment-year',reports:'#expense-report-body .report-summary',documents:'#document-search',adviser_questions:'.adviser-list',tax:'#tax-year'};
+  for(const route of ['banks','equipment','vehicles','vehicles/details','vehicles/reports','home_office','trips','invoices','quotes','clients','recurring','services','time','income','employment','reports','documents','adviser_questions','tax']){
+   await page.setViewportSize({width:1440,height:1050});if(route.startsWith('vehicles/'))await page.locator('.vehicle-tabs [href="#/'+route+'"]').click();else await navigate(page,route);
+   const ready={banks:'#feed-filter',equipment:'.equipment-cards',vehicles:'#drive-date','vehicles/details':'#vehicle-results','vehicles/reports':'#vehicle-report',home_office:'#home-office-year',trips:'#trip-results .panel',invoices:'#billing-search',quotes:'#billing-search',clients:'#client-search',recurring:'#run-schedules:not([disabled])',services:'#service-search',time:'#time-search',income:'#income-result table',employment:'#employment-year',reports:'#expense-report-body .report-summary',documents:'#document-search',adviser_questions:'.adviser-list',tax:'#tax-year'};
    await page.locator('#content[data-workspace-page="'+route+'"]').waitFor();await page.locator(ready[route]).first().waitFor({state:'visible'});
    if(route==='banks'){
     await page.locator('#feed-filter').waitFor();await page.locator('.page-tabs [href="#/bank_accounts"]').click();await page.locator('#bank-account-overview').waitFor({state:'visible'});assert.equal(await page.locator('#bank-feeds').isVisible(),false);await shot('bank-accounts-tab');await page.locator('.page-tabs [href="#/banks"]').click();await page.locator('#feed-filter').waitFor({state:'visible'});
     const loaded=page.waitForResponse(response=>response.url().includes('/api/bank-transactions?state=all'));await page.locator('#feed-filter').selectOption('all');const feed=await(await loaded).json();
     if(feed.items.length){await page.locator('[data-bank-review]').first().click();await page.locator('#bank-review-detail #modal[open]').waitFor();await fits('bank review desktop');await shot('bank-review-desktop');await page.locator('#close-modal').click();}
    }
-   await fits(route+' desktop');await shot(route+'-desktop');
-   await page.setViewportSize({width:390,height:844});await fits(route+' mobile');await shot(route+'-mobile');
+   await fits(route+' desktop');await shot(route.replace('/','-')+'-desktop');
+   await page.setViewportSize({width:390,height:844});await fits(route+' mobile');await shot(route.replace('/','-')+'-mobile');
    if(route==='banks'&&await page.locator('[data-bank-review]').count()){await page.locator('[data-bank-review]').first().click();await page.locator('#bank-review-detail #modal[open]').waitFor();await fits('bank review mobile');await shot('bank-review-mobile');await page.locator('#close-modal').click();}
   }
   // Inline document viewing retains paging/zoom/download and returns to the list on close.
