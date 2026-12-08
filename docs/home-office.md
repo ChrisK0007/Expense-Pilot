@@ -36,7 +36,7 @@ Migration m030 retains hours, bills, allowances and history. A legacy actual-cos
 
 ## Mileage reports
 
-Open **Tracking → Vehicles → Download mileage PDF**. Choose one vehicle, start/end dates and the journey workspace (or all workspaces). The page's text search is not applied to the report. Leave the reimbursement rate blank for a distance-only report, or enter the agreed AUD rate per kilometre.
+Open **Tracking → Vehicles → Reports → Download mileage PDF**. Choose one vehicle, start/end dates and the journey workspace (or all workspaces). Leave the reimbursement rate blank for a distance-only report, or enter the agreed AUD rate per kilometre.
 
 The PDF includes a summary by employment, business and personal use, then monthly journey details. Employment/business distances use the saved journey use percentage; the remainder is personal. Reimbursement estimates use those allocated kilometres and are rounded per journey. They do not set an ATO tax rate, apply annual kilometre limits or change the tax forecast.
 

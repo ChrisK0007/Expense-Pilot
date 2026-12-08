@@ -39,18 +39,18 @@ const WorkspaceUI=(()=>{
  function icon(name){
   return `<svg class="workspace-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||''}</svg>`;
  }
- const mainTabs=['dashboard','expenses','receipts','drive_review'];
+ const mainTabs=['dashboard','expenses','receipts','vehicles'];
  const billingPages=['invoices','quotes','clients','recurring','services','time'];
  function active(key){
   return page===key||key==='invoices'&&billingPages.includes(page)||key==='settings'&&page==='team'||
-   key===pageParents[page]&&!['adviser_questions','drive_review'].includes(page);
+   key===pageParents[page]&&page!=='adviser_questions';
  }
  function sections(){
   const workspace=[['dashboard','Overview','overview'],['receipts','Inbox','inbox'],['expenses','Expenses','card']];
   const tracking=[],income=[],records=[];
   if(owner()&&Features.enabled('banks'))workspace.push(['banks','Bank accounts','bank']);
   if(owner())workspace.push(['equipment','Deductions','deduct']);
-  if(Features.enabled('vehicles'))tracking.push(['drive_review','Drives','car'],['vehicles','Vehicles','vehicles']);
+  if(Features.enabled('vehicles'))tracking.push(['vehicles','Vehicles','vehicles']);
   if(owner()&&Features.enabled('home_office'))tracking.push(['home_office','Home office','home']);
   if(Features.enabled('trips'))tracking.push(['trips','Overnight spending','moon']);
   if(owner()&&Features.enabled('business'))income.push(['invoices','Billing','file'],['income','Business income','money']);

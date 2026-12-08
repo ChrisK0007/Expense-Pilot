@@ -1,6 +1,6 @@
 # User guide and operations
 
-This branch documents **beta 1.0.7-beta.16**. For fresh installs and setup, AI or backup controls, see [installation and configuration](public-release.md). For stable 1.0.6, see the [stable guide](https://github.com/ChrisK0007/Expense-Pilot/blob/main/docs/guide.md).
+This branch documents **beta 1.0.7-beta.17**. For fresh installs and setup, AI or backup controls, see [installation and configuration](public-release.md). For stable 1.0.6, see the [stable guide](https://github.com/ChrisK0007/Expense-Pilot/blob/main/docs/guide.md).
 
 For release changes, see [the changelog](CHANGELOG.md); for help, see [support](../SUPPORT.md). The [documentation index](README.md) links to setup, bank feeds and release maintenance.
 
@@ -206,7 +206,7 @@ cd /mnt/user/appdata/expense-pilot
 bash backup.sh /mnt/user/backups/expense-pilot
 ```
 
-Use **Docker → Check for Updates → Update** for `expense-pilot`. Keep the same repository, port and `/data` mapping. Refresh your browser after the update and confirm the version in Settings matches the selected beta image (currently **1.0.7-beta.16**).
+Use **Docker → Check for Updates → Update** for `expense-pilot`. Keep the same repository, port and `/data` mapping. Refresh your browser after the update and confirm the version in Settings matches the selected beta image (currently **1.0.7-beta.17**).
 
 New database tables are created automatically on startup. Existing users, expenses, trips, receipts, setup configuration and session key are preserved. No additional container variables are required for billing or email: configure them inside the app. Existing source copies on appdata do not need replacing for the registry-image installation; pull the image through Unraid.
 
@@ -267,11 +267,17 @@ This is the container-list icon. Your invoice business logo is separately set in
 
 See [architecture and backups](architecture.md) for development commands, numbered migrations, custom backup mounts and restore guidance. Run installation commands from the repository root.
 
-## Vehicle running costs
+## Vehicles
 
-Open **Vehicles → Running costs** on a vehicle. Set the report dates or download the expense and fuel rows to CSV. Use **Add fuel** to create an expense with fill-up details, or choose **Record as a fuel fill-up** while reviewing a vehicle receipt in Inbox or editing the expense. Receipt AI suggests the printed litres and purchase time. Expense Pilot estimates the odometer from the last actual reading in the vehicle’s **Odometer log** and synced drives up to the fill-up. Check the values, enter the fuel-only amount and choose **Full** or **Partial**. Use a dashboard reading when drive timing is ambiguous. Enter the fill-up time in your workspace timezone when the receipt time is unavailable or needs adjusting.
+**Drives** opens when you select **Vehicles**. Choose a day to review, classify, merge or split journeys. Use **Log journey** to add a drive manually. Open **Journey history** to search across dates, vehicles and workspaces.
 
-Running costs use the recorded unreimbursed expense amounts, excluding purchase costs, parking and tolls. Set a cost type such as Servicing under **Compare vehicle methods → Cost settings**. Cost per kilometre uses expenses between the first and last measured odometer dates shown on the report. Fuel economy uses complete full-to-full intervals and includes the intervening partial fill-ups.
+**Vehicle details & costs** contains vehicle profiles, odometer logs, fuel and linked vehicle expenses. Under **Reports**, download a mileage PDF for a selected vehicle and period, export journeys as CSV or compare logbook and cents-per-kilometre estimates.
+
+### Vehicle running costs
+
+Open **Vehicles → Vehicle details & costs → Running costs** on a vehicle. Set the report dates or download the expense and fuel rows to CSV. Use **Add fuel** to create an expense with fill-up details, or choose **Record as a fuel fill-up** while reviewing a vehicle receipt in Inbox or editing the expense. Receipt AI suggests the printed litres and purchase time. Expense Pilot estimates the odometer from the last actual reading in the vehicle’s **Odometer log** and synced drives up to the fill-up. Check the values, enter the fuel-only amount and choose **Full** or **Partial**. Use a dashboard reading when drive timing is ambiguous. Enter the fill-up time in your workspace timezone when the receipt time is unavailable or needs adjusting.
+
+Running costs use the recorded unreimbursed expense amounts, excluding purchase costs, parking and tolls. Set a cost type such as Servicing under **Vehicles → Reports → Compare vehicle methods → Cost settings**. Cost per kilometre uses expenses between the first and last measured odometer dates shown on the report. Fuel economy uses complete full-to-full intervals and includes the intervening partial fill-ups.
 
 ## Online quote acceptance
 

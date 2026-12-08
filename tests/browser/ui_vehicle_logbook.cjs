@@ -11,7 +11,7 @@ const url=process.env.APP_URL||'http://127.0.0.1:8788',output=process.env.UI_OUT
   const session=await(await page.request.get(url+'/api/session')).json(),headers={'X-CSRF-Token':session.csrf};
   const created=await page.request.post(url+'/api/vehicles',{headers,data:{name:'Odometer test car'}});assert.ok(created.ok());const vid=(await created.json()).id;
   await navigate(page,'vehicles');
-  const open=async()=>{await page.locator('.card').filter({has:page.getByRole('heading',{name:'Odometer test car',exact:true})}).getByRole('button',{name:'Odometer log',exact:true}).click();await page.locator('#add-odometer').waitFor();};
+  const open=async()=>{await page.getByRole('link',{name:'Vehicle details & costs',exact:true}).click();await page.locator('.card').filter({has:page.getByRole('heading',{name:'Odometer test car',exact:true})}).getByRole('button',{name:'Odometer log',exact:true}).click();await page.locator('#add-odometer').waitFor();};
   await open();await page.locator('#add-odometer').click();
   const when=new Date(Date.now()-3*86400000);when.setHours(8,0,0,0);const local=await page.evaluate(t=>WorkspaceTime.local(t),when.getTime());
   await page.getByLabel('Dashboard odometer (km)').fill('52000');await page.locator('#reading_date').fill(local.slice(8,10)+'/'+local.slice(5,7)+'/'+local.slice(0,4));await page.locator('#reading_time').fill(local.slice(11,16));await page.getByLabel('Notes',{exact:true}).fill('Dashboard baseline');await page.getByRole('button',{name:'Save reading',exact:true}).click();

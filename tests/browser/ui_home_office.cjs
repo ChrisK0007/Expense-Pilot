@@ -142,7 +142,7 @@ const output=process.env.UI_OUTPUT||'/tmp/expense-pilot-ui';
   assert.equal(evidence.work_percent,0);assert.equal(evidence.business_percent,0);
   const vehicle=await post('vehicles',{name:'Report test car',registration:'TEST42'});
   await post('vehicle-journeys',{vehicle_id:vehicle.id,date:'2026-10-08',origin:'Home',destination:'Client office',purpose:'Client visit',scope:'business',distance:'100',percent:60});
-  await page.goto(url+'/#/vehicles');await page.locator('#vehicle-report').click();
+  await page.goto(url+'/#/vehicles/reports');await page.locator('#vehicle-report').click();
   await page.getByLabel('Vehicle',{exact:true}).selectOption(String(vehicle.id));
   await page.getByLabel('From date',{exact:true}).fill('01/10/2026');
   await page.getByLabel('To date',{exact:true}).fill('31/10/2026');
