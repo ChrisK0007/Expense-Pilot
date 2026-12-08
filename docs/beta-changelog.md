@@ -4,6 +4,11 @@ Prerelease changes, newest first. Entries describe the version at the time; use 
 
 The beta.1–beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.md).
 
+## 1.0.7-beta.16 — Web password recovery and Docker verification (2026-12-08)
+
+- Web password resets require a verified mailbox and an enrolled authenticator or unused recovery code. Owners also verify their own second factor when requesting a tax-agent reset. Accounts without 2FA can use terminal recovery.
+- Fix verification of published Docker beta images and update the installation instructions.
+
 ## 1.0.7-beta.15 — Cryptographic dependency refresh (2026-12-05)
 
 - Update server and optional push-relay cryptography from 50.0.2 to 51.0.1. Existing credential formats, encryption keys, sessions and records remain unchanged; no migration or key rotation.
