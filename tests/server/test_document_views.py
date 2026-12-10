@@ -90,10 +90,10 @@ class DocumentViewsTest(unittest.TestCase):
             text=PdfReader(io.BytesIO(pdf_document(doc))).pages[0].extract_text()
             self.assertIn({'due':'DUE','overdue':'OVERDUE','paid':'PAID IN FULL'}[status],text)
         outgoing=EmailMessage();url='https://expenses.example.test/document/'+'a'*43
-        add_message_content(outgoing,'Hello\n\nTotal due: AU 110.00\nView invoice:\n'+url,'<strong>Example business</strong>')
+        add_message_content(outgoing,'Hello\n\nTotal due: AU $110.00\nView invoice:\n'+url,'<strong>Example business</strong>')
         content=outgoing.get_body(preferencelist=('html',)).get_content()
         self.assertIn('>View invoice</a>',content);self.assertIn('Example business',content)
-        self.assertIn('<strong>Total due: AU 110.00</strong>',content)
+        self.assertIn('<strong>Total due: AU $110.00</strong>',content)
 
     def test_normal_authorization_validation_and_link_quota(self):
         doc=self.create();path,_=self.send(doc);nonce=self.nonce(path)
@@ -112,3 +112,9 @@ class DocumentViewsTest(unittest.TestCase):
             self.assertIsNone(db().execute('SELECT first_view_at FROM billing_document_views').fetchone()[0])
         from log_privacy import redact
         self.assertNotIn(path.rsplit('/',1)[-1],redact('GET '+path+'/view'))
+
+    def test_configured_https_origin_behind_http_reverse_proxy(self):
+        doc=self.create();path,_=self.send(doc);nonce=self.nonce(path)
+        response=self.client.post(path+'/view',json={'nonce':nonce,'interaction':True},headers={'Origin':'https://expenses.example.test','Sec-Fetch-Site':'same-origin'})
+        self.assertEqual(response.status_code,204)
+        self.assertIsNotNone(self.get(doc['id'])['online_view']['first_view_at'])

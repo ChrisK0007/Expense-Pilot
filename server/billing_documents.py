@@ -400,7 +400,7 @@ def send_document(did):
         from document_views import revoke
         revoke(did)
     if view_url:
-        message += '\n\n' + ('Total due: AU ' + format(doc['balance_cents']/100, ',.2f') + '\n' if doc['kind']=='invoice' else '')
+        message += '\n\n' + ('Total due: AU $' + format(doc['balance_cents']/100, ',.2f') + '\n' if doc['kind']=='invoice' else '')
         message += 'View ' + doc['kind'] + ':\n' + view_url
     oid, attachment, filename = queue_document_email(doc, recipient, subject, message, key, kind, signature)
     if view_url:

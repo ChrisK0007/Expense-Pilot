@@ -96,7 +96,10 @@ def record_view(token):
     from billing import db, now
     if getattr(g, 'user', None): return '', 204
     # First-party JS supplies an explicit same-origin nonce; cross-origin posts never qualify.
-    if request.headers.get('Origin') != request.host_url.rstrip('/') or request.headers.get('Sec-Fetch-Site') != 'same-origin':
+    from quote_acceptance import public_origin
+    origins = {request.host_url.rstrip('/')}
+    if public_origin(): origins.add(public_origin())
+    if request.headers.get('Origin') not in origins or request.headers.get('Sec-Fetch-Site') != 'same-origin':
         return '', 403
     if request.headers.get('Purpose') or request.headers.get('Sec-Purpose'): return '', 204
     data=request.get_json(silent=True)
@@ -132,7 +135,7 @@ def details(doc):
 
 @bp.delete('/documents/<int:did>/view-link')
 @owner
-def revoke_link(did):
+def revoke_document_view_link(did):
     from billing import body, db, document, revision, audit
     db().execute('BEGIN IMMEDIATE');doc=document(did);revision(doc,body());revoke(did)
     # A quote has one scoped link: revocation must also close acceptance/download access.

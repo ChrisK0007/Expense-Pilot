@@ -249,7 +249,7 @@ def add_message_content(outgoing, message, signature_html=''):
     for match in re.finditer(link_pattern, message):
         label, address = match.groups()
         body_html = body_html.replace(escape(match.group()).replace('\n','<br>'), '<a href="'+escape(address, quote=True)+'">View '+label+'</a>')
-    body_html = re.sub(r'(Total due: AU [0-9,.]+)', r'<strong>\1</strong>', body_html)
+    body_html = re.sub(r'(Total due: AU \$[0-9,.]+)', r'<strong>\1</strong>', body_html)
     outgoing.add_alternative('<html><body><div>' + body_html
                              + '</div><br><div>' + html + '</div></body></html>', subtype='html')
     alternative = outgoing.get_payload()[-1]
