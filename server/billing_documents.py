@@ -396,7 +396,7 @@ def send_document(did):
         if kind == 'receipt': fail('Payment receipts do not support online view alerts.')
         from document_views import prepare
         view_url = prepare(doc)
-    if not notify:
+    if not notify and kind != 'receipt':
         from document_views import revoke
         revoke(did)
     if view_url:

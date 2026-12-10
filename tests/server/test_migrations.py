@@ -291,3 +291,18 @@ class DueDateUpgradeTest(unittest.TestCase):
         self.assertEqual(c.execute('SELECT due_date_manual FROM billing_documents ORDER BY id').fetchall(),[(0,),(1,),(0,)])
         c.execute('UPDATE billing_documents SET due_date_manual=1 WHERE id=1');upgrade(c)
         self.assertEqual(c.execute('SELECT due_date,due_date_manual FROM billing_documents WHERE id=1').fetchone(),('2024-03-05',1))
+
+class DocumentViewMigrationTest(unittest.TestCase):
+    def test_additive_upgrade_preserves_invoice_and_cascades_optional_view(self):
+        c=sqlite3.connect(':memory:');c.execute('PRAGMA foreign_keys=ON')
+        previous=sorted(p for p in Path(migrations.__file__).parent.glob('m[0-9][0-9][0-9]_*.py') if p.name<'m043_')
+        with patch('migrations.Path.glob',return_value=previous):apply(c)
+        c.execute("INSERT INTO billing_clients(id,name) VALUES (1,'Synthetic client')")
+        c.execute("INSERT INTO billing_documents(id,kind,number,client_id,client,business,issue_date,due_date,tax_mode,lines,subtotal_cents,gst_cents,total_cents,created_at) VALUES (1,'invoice','DEMO-1',1,'{}','{}','2026-12-10','2026-12-24','none','[]',8000,0,8000,'2026-12-10')")
+        before=c.execute('SELECT * FROM billing_documents').fetchall();c.commit();apply(c)
+        self.assertEqual(before,c.execute('SELECT * FROM billing_documents').fetchall())
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM billing_document_views').fetchone()[0],0)
+        c.execute("INSERT INTO billing_document_views(document_id,token_hash,campaign,expires) VALUES (1,'synthetic-hash','synthetic-campaign',9999999999)")
+        c.execute('DELETE FROM billing_documents WHERE id=1')
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM billing_document_views').fetchone()[0],0)
+        self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(),[]);c.close()

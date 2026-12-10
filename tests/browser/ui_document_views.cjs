@@ -11,7 +11,7 @@ const url=process.env.APP_URL||'http://127.0.0.1:8792',output=process.env.UI_OUT
    await post('security/invitations',{login_url:'https://expenses.example.test'},'PUT');
    const client=await post('billing/clients',{name:'View reference '+name,email:'view@example.test'});
    const doc=await post('billing/documents',{kind:'invoice',client_id:client.id,issue_date:'2026-11-01',due_date:'2026-11-15',tax_mode:'none',lines:[{description:'Synthetic document view',quantity:1,unit_price:80,tax:'none'}]});
-   await page.goto(url+'/#/invoices');await page.waitForFunction(()=>typeof Billing!=='undefined');
+   await page.goto(url+'/#/invoices');await page.locator('#billing-table').waitFor();
    await page.evaluate(id=>Billing.view(id),doc.id);
    await page.getByRole('button',{name:'Issue & email',exact:true}).click();
    const option=page.getByLabel('Notify me of the first interactive online view',{exact:true});await option.waitFor();assert.equal(await option.isChecked(),false);await option.check();
