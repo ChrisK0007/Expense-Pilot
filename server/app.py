@@ -69,7 +69,7 @@ def errors(e): return jsonify(error=e.description),e.code
 def headers(r):
     r.headers['X-Content-Type-Options']='nosniff';r.headers['X-Frame-Options']='DENY';r.headers['Referrer-Policy']='same-origin'
     r.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-    if request.blueprint == 'quote_acceptance':
+    if request.blueprint in ('quote_acceptance', 'document_views'):
         r.headers['Referrer-Policy'] = 'no-referrer'
         r.headers['Content-Security-Policy'] += "; form-action 'self'"
     r.headers['Cache-Control']='no-store'
@@ -346,8 +346,10 @@ register_tracking(app, db=db, one=one, rows=rows, fail=fail, audit=audit, can_wr
 
 from billing import register as register_billing, business as billing_business
 import quote_acceptance
+import document_views
 register_billing(app, db, one, rows, fail, audit, DATA)
 app.register_blueprint(quote_acceptance.public)
+app.register_blueprint(document_views.public)
 
 import security
 app.session_interface=security.DeviceSessionInterface()

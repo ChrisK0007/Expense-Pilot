@@ -65,3 +65,5 @@ input[type=text], input:not([type]) { width: 100%; padding: 10px; border: 1px so
   .quote-grid { grid-template-columns: 1fr; }
   .quote-heading { align-items: start; flex-direction: column; }
 }
+
+.status.due-status{background:#ef4148;color:#fff;border-radius:3px;}

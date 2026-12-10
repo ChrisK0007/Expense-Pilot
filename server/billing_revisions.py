@@ -15,6 +15,8 @@ def editable(doc):
 
 
 def remember(doc):
+    from document_views import revoke
+    revoke(doc['id'])
     from billing import db, g, json, now
     db().execute('INSERT INTO billing_revision_history(document_id,version,user_id,previous,changed_at) VALUES (?,?,?,?,?)',
                  (doc['id'],doc['version'],g.user['id'],json.dumps(doc),now()))

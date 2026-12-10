@@ -12,6 +12,8 @@ import traceback
 _QUOTE_URL = re.compile(r'(?P<prefix>(?:/|%2f|%252f)(?:q|%71|%2571)(?:u|%75|%2575)(?:o|%6f|%256f)(?:t|%74|%2574)(?:e|%65|%2565)(?:/|%2f|%252f))[^\s\"\'<>]+', re.IGNORECASE)
 
 
+_DOCUMENT_URL = re.compile(r'(?P<prefix>(?:/|%2f|%252f)(?:d|%64|%2564)(?:o|%6f|%256f)(?:c|%63|%2563)(?:u|%75|%2575)(?:m|%6d|%256d)(?:e|%65|%2565)(?:n|%6e|%256e)(?:t|%74|%2574)(?:/|%2f|%252f))[^\s\"\'<>]+', re.IGNORECASE)
+
 # Headers can contain multiple credentials; redact their entire line.
 _HEADERS = re.compile(r'(?im)(\b(?:authorization|proxy-authorization|cookie|set-cookie)\s*:\s*)[^\r\n]+')
 # Labelled values in JSON, key=value diagnostics and query strings.
@@ -23,6 +25,7 @@ _EMAIL = re.compile(r'[A-Za-z0-9.!#$%&\'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]
 
 
 def redact(value):
+    value = _DOCUMENT_URL.sub(lambda match: match['prefix'] + '[REDACTED]', value)
     value = _QUOTE_URL.sub(lambda match: match['prefix'] + '[REDACTED]', value)
     value = _HEADERS.sub(lambda match: match[1] + '[REDACTED]', value)
     value = _CREDENTIALS.sub(lambda match: match[1] + '[REDACTED]', value)

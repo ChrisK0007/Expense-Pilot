@@ -188,6 +188,7 @@ const Billing = (() => {
       if(owner()&&d.online_acceptance?.linked)buttons+='<button id="revoke-quote-link" class="secondary">Disable acceptance link</button>';
       if(d.kind==='quote'&&d.state==='accepted')buttons+='<button id="convert-quote">Convert to invoice</button>';
     }
+    if(owner()&&d.online_view&&!d.online_view.revoked)buttons+='<button id="revoke-view-link" class="secondary">Disable online view link</button>';
     const acceptance=d.online_acceptance;
     const acceptanceNotice=acceptance?.accepted_at
       ? `<p class="notice">Accepted online by <strong>${esc(acceptance.accepted_name)}</strong> on ${esc(WorkspaceTime.stamp(acceptance.accepted_at))} · ${esc(acceptance.recipient)}</p>`
@@ -201,6 +202,7 @@ const Billing = (() => {
     click('#issue-document',async()=>{if(confirm(d.needs_reissue?'Reissue the corrected invoice? No email will be sent.':'Issue this document? No email will be sent.'))await action('issue');});
     click('#send-document',()=>compose(d,false));click('#remind-document',()=>compose(d,true));
     click('#pay-document',()=>payment(d));click('#receipt-document',()=>BillingMail.compose(d,'receipt'));click('#invoice-reminders',()=>BillingMail.invoiceReminders(d));if(owner()&&d.kind==='invoice')BillingMail.bindInvoiceReminderSummary(d);
+    click('#revoke-view-link',async()=>{if(!confirm('Disable this document’s current online link?'))return;await api(`billing/documents/${id}/view-link`,{version:d.version},'DELETE');await view(id);toast('Online link disabled.');});
     click('#revoke-quote-link',async()=>{
       if(!confirm('Disable the client’s current quote link?'))return;
       await api(`billing/documents/${id}/acceptance-link`,{version:d.version},'DELETE');

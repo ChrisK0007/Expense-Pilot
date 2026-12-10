@@ -235,7 +235,9 @@ def clean_signature(value, image_fallbacks=None):
 def add_message_content(outgoing, message, signature_html=''):
     html, plain = clean_signature(signature_html)
     outgoing.set_content(message + ('\n\n' + plain if plain else ''))
-    if not html:
+    link_pattern = r'View (invoice|quote):\n(https://[^\s<>]+/(?:document|quote)/[A-Za-z0-9_-]{43})(?=\s|$)'
+    has_view_link = bool(re.search(link_pattern, message))
+    if not html and not has_view_link:
         return
     images = []
     def embed(match):
@@ -243,7 +245,12 @@ def add_message_content(outgoing, message, signature_html=''):
         images.append((cid, base64.b64decode(match[1])))
         return 'src="cid:' + cid + '"'
     html = re.sub(r'src="data:image/png;base64,([A-Za-z0-9+/=]+)"', embed, html)
-    outgoing.add_alternative('<html><body><div>' + escape(message).replace('\n', '<br>')
+    body_html = escape(message).replace('\n', '<br>')
+    for match in re.finditer(link_pattern, message):
+        label, address = match.groups()
+        body_html = body_html.replace(escape(match.group()).replace('\n','<br>'), '<a href="'+escape(address, quote=True)+'">View '+label+'</a>')
+    body_html = re.sub(r'(Total due: AU [0-9,.]+)', r'<strong>\1</strong>', body_html)
+    outgoing.add_alternative('<html><body><div>' + body_html
                              + '</div><br><div>' + html + '</div></body></html>', subtype='html')
     alternative = outgoing.get_payload()[-1]
     for cid, data in images:

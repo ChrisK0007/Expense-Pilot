@@ -106,7 +106,9 @@ def find(token):
 
 def page(doc=None, link=None, *, message='', status=200):
     from billing import aud, date_au
-    response = make_response(render_template('quote.html', doc=doc, link=link,
+    from document_views import tracking
+    activity = tracking(request.view_args.get('token', '')) if doc else None
+    response = make_response(render_template('quote.html', doc=doc, link=link, tracking=activity,
                                              message=message, aud=aud, date_au=date_au), status)
     return response
 
@@ -120,7 +122,7 @@ def privacy(response):
 @public.route('/<token>', methods=['GET', 'POST'])
 def view(token):
     from billing import audit, db, now
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         doc, link = find(token)
         return page(doc, link) if doc else page(status=404)
 

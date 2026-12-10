@@ -4,8 +4,8 @@ import json
 import re
 from flask import g, jsonify, request
 
-EVENTS = ('quoteAccepted', 'invoicePaid', 'invoiceOverdue', 'emailFailure', 'receipts', 'bank', 'budgets')
-DISMISSIBLE = {'invoicePaid', 'quoteAccepted', 'budgets'}
+EVENTS = ('documentViewed', 'quoteAccepted', 'invoicePaid', 'invoiceOverdue', 'emailFailure', 'receipts', 'bank', 'budgets')
+DISMISSIBLE = {'documentViewed', 'invoicePaid', 'quoteAccepted', 'budgets'}
 PANELS = ('chart', 'incoming', 'income', 'expenses', 'tax', 'invoices', 'allocation')
 
 

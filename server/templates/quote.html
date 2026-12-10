@@ -7,9 +7,10 @@
   <title>{% if doc %}Quote {{ doc.number }}{% else %}Quote unavailable{% endif %} · Expense Pilot</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='quote.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='expense-pilot-logo.png') }}">
+  <script defer src="{{ url_for('static', filename='document-activity.js') }}"></script>
 </head>
 <body>
-  <main class="quote-page">
+  <main class="quote-page" {% if tracking %}data-view-endpoint="{{ tracking.endpoint }}" data-view-nonce="{{ tracking.nonce }}"{% endif %}>
     <header class="brand">
       <img src="{{ url_for('static', filename='expense-pilot-logo.png') }}" alt="" width="36" height="36">
       <span>Expense Pilot</span>
@@ -69,6 +70,7 @@
       <h1>Quote unavailable</h1>
       <p>Ask the sender for a current quote link.</p>
     {% endif %}
+    <p><a href="{{ url_for('document_views.privacy') }}">Privacy</a> · Secure document sharing</p>
   </main>
 </body>
 </html>

@@ -1,3 +1,5 @@
+Current beta: **1.0.7-beta.18** — invoice presentation and optional online view alerts.
+
 # Stable and beta releases
 
 | Channel | Git branch | Docker image | Current version |
