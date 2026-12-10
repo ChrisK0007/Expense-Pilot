@@ -1,4 +1,9 @@
 {
+  "1.0.7-beta.18": [
+    "Invoices show rounded red DUE/OVERDUE or green PAID IN FULL badges and neutral grey headings.",
+    "Opt in when emailing an invoice or quote to include a secure view link and receive a private first interactive online-view alert. PDF attachments and quote acceptance are preserved.",
+    "Online views do not identify the viewer or prove reading. Offline PDFs are not tracked. Links can be revoked; invoice links expire after 30 days."
+  ],
   "1.0.7-beta.17": [
     "Vehicles now opens on Drives, where you can log a journey, review the selected day or search journey history. Existing Drive review bookmarks open this tab.",
     "Use Vehicle details & costs for vehicle profiles, odometer readings, fuel and expenses. Open Reports for mileage PDFs, journey CSVs and vehicle method comparisons."

@@ -53,6 +53,8 @@ def document_detail(did):
         doc = document(did)
         from quote_acceptance import details
         doc['online_acceptance'] = details(doc)
+        from document_views import details as view_details
+        doc['online_view'] = view_details(doc)
         doc['payments'] = rows('SELECT * FROM billing_payments WHERE document_id=? ORDER BY id', (did,))
         doc['emails'] = rows('SELECT id,recipient,subject,state,error,created_at,message_kind FROM billing_outbox WHERE document_id=? ORDER BY id DESC', (did,)) if g.user['role'] == 'owner' else []
         return jsonify(doc)
@@ -337,6 +339,7 @@ def email_draft(did):
     from billing_workspace import attachment_list
     from quote_acceptance import pending, public_origin
     draft['attachments'] = attachment_list(did)
+    draft['view_available'] = kind != 'receipt' and doc['state'] in ('draft','issued') and bool(public_origin())
     draft['acceptance_available'] = kind == 'document' and pending(doc) and bool(public_origin())
     return jsonify(**draft, **email_copy_defaults(config), recipient=doc['client']['email'], from_email=config['from_email'],
                    from_name=config['from_name'], reply_to=config['reply_to'],
@@ -374,12 +377,35 @@ def send_document(did):
     from billing_workspace import selected_attachments
     import json
     attachments = selected_attachments(did, payload.get('attachment_ids', []))
-    if payload.get('include_acceptance_link') is True:
+    notify = payload.get('notify_document_view', False)
+    if type(notify) is not bool: fail('Choose on/off for online views.')
+    view_url = None
+    if notify and doc['kind']=='quote' and payload.get('include_acceptance_link') is not True:
+        fail('Include the online quote acceptance link to enable quote view alerts.')
+    if payload.get('include_acceptance_link') is True or (notify and doc['kind']=='quote'):
         if kind != 'document':
             fail('Only quote emails can include an online acceptance link.')
         from quote_acceptance import email_link
-        message += '\n\nReview and accept this quote online:\n' + email_link(doc, recipient)
+        quote_url = email_link(doc, recipient)
+        if notify:
+            from document_views import prepare
+            view_url = prepare(doc, quote_url)
+        else:
+            message += '\n\nReview and accept this quote online:\n' + quote_url
+    elif notify:
+        if kind == 'receipt': fail('Payment receipts do not support online view alerts.')
+        from document_views import prepare
+        view_url = prepare(doc)
+    if not notify and kind != 'receipt':
+        from document_views import revoke
+        revoke(did)
+    if view_url:
+        message += '\n\n' + ('Total due: AU $' + format(doc['balance_cents']/100, ',.2f') + '\n' if doc['kind']=='invoice' else '')
+        message += 'View ' + doc['kind'] + ':\n' + view_url
     oid, attachment, filename = queue_document_email(doc, recipient, subject, message, key, kind, signature)
+    if view_url:
+        # History stores no bearer capability. SMTP receives the in-memory message.
+        db().execute('UPDATE billing_outbox SET body=? WHERE id=?', (message.replace(view_url, '[Secure document link]'), oid))
     db().execute('UPDATE billing_outbox SET attachments_json=? WHERE id=?', (json.dumps([{k: a[k] for k in ('id','filename','mime','sha256')} for a in attachments]), oid))
     db().commit()
     state, error = deliver_queued(oid, recipient, subject, message, attachment, filename, signature, copy_self=copy_self, attachments=attachments)

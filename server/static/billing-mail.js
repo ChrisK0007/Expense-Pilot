@@ -190,7 +190,7 @@ const BillingMail=(()=>{
       ${field('Recipient','recipient','email',draft.recipient,'required maxlength="254"')}
       ${field('Subject','subject','text',draft.subject,'required maxlength="200"')}
       ${area('Message','body',draft.body,20000)}
-      ${acceptance}${signatureOption(draft)}${copyOption(draft)}
+      ${acceptance}${draft.view_available?check('notify_document_view','Notify me of the first interactive online view',false)+'<p class="footnote">Adds a secure View '+esc(doc.kind)+' link. Offline PDFs are not tracked; a view does not identify the recipient. Sending without this option disables earlier view alerts for this document.</p>':''}${signatureOption(draft)}${copyOption(draft)}
       ${BillingWorkspace.attachmentHTML(draft.attachments||[])}
       ${emailPreview()}
       <div class="modal-footer"><button type="submit">Send email</button><button type="button" class="secondary" id="cancel-client-email">Cancel</button></div>
@@ -199,8 +199,10 @@ const BillingMail=(()=>{
     $('#modal').classList.add('billing-dialog','billing-review-dialog');
     BillingWorkspace.mountAttachments(doc,draft.attachments);
     mountReview($('#client-email-form'),draft,attachmentURL);
+    const viewChoice=$('#client-email-form').elements.notify_document_view, acceptanceChoice=$('#client-email-form').elements.include_acceptance_link;
+    if(viewChoice&&acceptanceChoice)viewChoice.addEventListener('change',()=>{if(viewChoice.checked)acceptanceChoice.checked=true;});
     on('#cancel-client-email',()=>Billing.view(doc.id));
-    formHandler('#client-email-form',async(data,form)=>{if(form.dataset.attachmentsBusy)throw Error('Wait for your supporting files to finish attaching.');const result=await api(`billing/documents/${doc.id}/send`,{...data,message_kind:kind,include_acceptance_link:form.elements.include_acceptance_link?.checked??false,attachment_ids:[...form.querySelectorAll('[name=supporting_file]:checked')].map(e=>Number(e.value)),include_signature:form.elements.include_signature?.checked??false,copy_self:form.elements.copy_self.checked,version:draft.version,request_key:draft.request_key});await Billing.view(doc.id);if(['invoices','quotes'].includes(page))await Billing.documents(doc.kind);toast(result.state==='sent'?'Email accepted by your mail server.':result.error||'Delivery is still being processed.');});
+    formHandler('#client-email-form',async(data,form)=>{if(form.dataset.attachmentsBusy)throw Error('Wait for your supporting files to finish attaching.');const result=await api(`billing/documents/${doc.id}/send`,{...data,message_kind:kind,include_acceptance_link:form.elements.include_acceptance_link?.checked??false,notify_document_view:form.elements.notify_document_view?.checked??false,attachment_ids:[...form.querySelectorAll('[name=supporting_file]:checked')].map(e=>Number(e.value)),include_signature:form.elements.include_signature?.checked??false,copy_self:form.elements.copy_self.checked,version:draft.version,request_key:draft.request_key});await Billing.view(doc.id);if(['invoices','quotes'].includes(page))await Billing.documents(doc.kind);toast(result.state==='sent'?'Email accepted by your mail server.':result.error||'Delivery is still being processed.');});
   }
   async function statement(cid,options={mode:'all'}){
     const query=new URLSearchParams(Object.entries(options).filter(([,value])=>value));

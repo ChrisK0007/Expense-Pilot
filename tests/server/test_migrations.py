@@ -133,7 +133,7 @@ class MigrationTest(unittest.TestCase):
         self.assertEqual(c.execute('SELECT active,version FROM users WHERE id=1').fetchone(),(1,3))
         self.assertEqual(c.execute('SELECT count(*) FROM login_sessions').fetchone()[0],1)
         ledger = c.execute('SELECT * FROM schema_migrations ORDER BY version').fetchall()
-        self.assertEqual(len(ledger),42)
+        self.assertEqual(len(ledger),43)
         self.assertEqual(c.execute('SELECT version,data FROM wfh_schedules WHERE user_id=1').fetchone(),(3,'{}'))
         apply(c)
         self.assertEqual(c.execute('SELECT * FROM schema_migrations ORDER BY version').fetchall(),ledger)
@@ -155,7 +155,7 @@ class MigrationTest(unittest.TestCase):
         self.assertEqual(c.execute('SELECT version FROM schema_migrations').fetchall(), [('m001_core',)])
         self.assertFalse(c.in_transaction)
         apply(c)
-        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],42)
+        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],43)
 
     def test_stable_100_upgrade_preserves_records_and_starts_disconnected(self):
         c = self.connection
@@ -179,12 +179,12 @@ class MigrationTest(unittest.TestCase):
             with self.subTest(table=table):
                 current = c.execute('SELECT '+columns[table]+' FROM "'+table+'"').fetchall()
                 self.assertEqual(current[:len(records)] if table=='schema_migrations' else current,records)
-        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],42)
+        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],43)
         self.assertEqual(c.execute('SELECT key_encrypted,auto_sync FROM pocketsmith_connection').fetchone(),('',0))
         self.assertEqual(c.execute('SELECT count(*) FROM bank_transactions').fetchone()[0],0)
         self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(),[])
         apply(c)
-        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],42)
+        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],43)
 
     def test_modified_migration_is_rejected(self):
         apply(self.connection)
@@ -235,10 +235,10 @@ class MigrationTest(unittest.TestCase):
         for table,records in before.items():
             after=c.execute('SELECT '+columns[table]+' FROM "'+table+'" ORDER BY rowid').fetchall()
             self.assertEqual(after[:len(records)] if table=='schema_migrations' else after,records,table)
-        self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],42)
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],43)
         self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(),[])
         apply(c)
-        self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],42)
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0],43)
 
     def test_document_upgrade_preserves_all_beta_four_records(self):
         c=self.connection
@@ -257,7 +257,7 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(current[:len(records)] if table=='schema_migrations' else current,records)
         self.assertEqual(c.execute('SELECT count(*) FROM tax_documents').fetchone()[0],0)
         apply(c)
-        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],42)
+        self.assertEqual(c.execute('SELECT count(*) FROM schema_migrations').fetchone()[0],43)
 
     def test_tax_workspace_upgrade_preserves_annual_shares_and_authorship(self):
         c=self.connection
@@ -291,3 +291,18 @@ class DueDateUpgradeTest(unittest.TestCase):
         self.assertEqual(c.execute('SELECT due_date_manual FROM billing_documents ORDER BY id').fetchall(),[(0,),(1,),(0,)])
         c.execute('UPDATE billing_documents SET due_date_manual=1 WHERE id=1');upgrade(c)
         self.assertEqual(c.execute('SELECT due_date,due_date_manual FROM billing_documents WHERE id=1').fetchone(),('2024-03-05',1))
+
+class DocumentViewMigrationTest(unittest.TestCase):
+    def test_additive_upgrade_preserves_invoice_and_cascades_optional_view(self):
+        c=sqlite3.connect(':memory:');c.execute('PRAGMA foreign_keys=ON')
+        previous=sorted(p for p in Path(migrations.__file__).parent.glob('m[0-9][0-9][0-9]_*.py') if p.name<'m043_')
+        with patch('migrations.Path.glob',return_value=previous):apply(c)
+        c.execute("INSERT INTO billing_clients(id,name) VALUES (1,'Synthetic client')")
+        c.execute("INSERT INTO billing_documents(id,kind,number,client_id,client,business,issue_date,due_date,tax_mode,lines,subtotal_cents,gst_cents,total_cents,created_at) VALUES (1,'invoice','DEMO-1',1,'{}','{}','2026-12-10','2026-12-24','none','[]',8000,0,8000,'2026-12-10')")
+        before=c.execute('SELECT * FROM billing_documents').fetchall();c.commit();apply(c)
+        self.assertEqual(before,c.execute('SELECT * FROM billing_documents').fetchall())
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM billing_document_views').fetchone()[0],0)
+        c.execute("INSERT INTO billing_document_views(document_id,token_hash,campaign,expires) VALUES (1,'synthetic-hash','synthetic-campaign',9999999999)")
+        c.execute('DELETE FROM billing_documents WHERE id=1')
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM billing_document_views').fetchone()[0],0)
+        self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(),[]);c.close()

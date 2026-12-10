@@ -1,3 +1,7 @@
+# 1.0.7-beta.18
+
+Rounded invoice payment badges, grey headings and opt-in owner-private online document-view alerts. See docs/document-views.md for privacy, expiry and detection limits.
+
 # Beta changelog
 
 Prerelease changes, newest first. Entries describe the version at the time; use the [stable changelog](CHANGELOG.md) and [release channels](releases.md) for current stable information.

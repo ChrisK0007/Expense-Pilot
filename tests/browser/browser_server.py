@@ -24,7 +24,7 @@ def fake_delivery(recipient,subject,message,*args,**kwargs):
         raise ValueError('Browser tests may only use example.test recipients.')
     invitations[recipient]=message
     if kwargs.get('copy'):
-        client_emails.append(dict(recipient=recipient,subject=subject,copy_self=kwargs.get('copy_self')))
+        client_emails.append(dict(recipient=recipient,subject=subject,message=message,copy_self=kwargs.get('copy_self')))
     return 'sent',''
 billing.deliver=fake_delivery
 # Keep captured recovery SMTP deterministic in this disposable test server.

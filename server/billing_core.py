@@ -139,7 +139,7 @@ def pdf_document(doc):
         return Paragraph(escape(str(value or '')).replace('\n', '<br/>'), style)
     # A restrained two-column layout, matching the supplied invoice reference.
     rule = colors.HexColor('#e2e5eb')
-    label_style = ParagraphStyle('label', parent=small, textColor=accent, spaceAfter=8)
+    label_style = ParagraphStyle('label', parent=small, textColor=colors.HexColor('#60656f'), spaceAfter=8)
     headline = ParagraphStyle('headline', parent=right, fontSize=15, leading=19, textColor=ink)
     left = []
     logo = seller.get('logo', '')
@@ -157,7 +157,35 @@ def pdf_document(doc):
     if doc.get('receipt'):
         label = 'PAYMENT RECEIPT'
     if doc['state'] in ('draft', 'void'): label = doc['state'].upper() + ' ' + label
-    right_side = [p(label, headline), Spacer(1, 5 * mm)]
+    # Payment badges are presentation only; existing balances remain authoritative.
+    heading = p(label, headline)
+    if doc['kind'] == 'invoice' and doc['state'] == 'issued' and not doc.get('receipt'):
+        from billing import local_today
+        from reportlab.platypus import Flowable
+        status = display_status(doc, local_today())
+        badge_text = 'PAID IN FULL' if status == 'paid' else 'OVERDUE' if status == 'overdue' else 'DUE'
+        badge_colour = colors.HexColor('#68a500' if status == 'paid' else '#ef4148')
+        class InvoiceHeading(Flowable):
+            def __init__(self):
+                Flowable.__init__(self)
+                self.width, self.height = 71*mm, 22
+            def draw(self):
+                canvas = self.canv
+                canvas.saveState()
+                label_width = pdfmetrics.stringWidth(label, font, 15)
+                badge_width = pdfmetrics.stringWidth(badge_text, font, 8) + 12
+                x = self.width - label_width - 8 - badge_width
+                canvas.setFillColor(badge_colour)
+                canvas.roundRect(x, 4, badge_width, 17, 3, stroke=0, fill=1)
+                canvas.setFillColor(colors.white)
+                canvas.setFont(font, 8)
+                canvas.drawString(x+6, 9, badge_text)
+                canvas.setFillColor(ink)
+                canvas.setFont(font, 15)
+                canvas.drawRightString(self.width, 7, label)
+                canvas.restoreState()
+        heading = InvoiceHeading()
+    right_side = [heading, Spacer(1, 5 * mm)]
     buyer = '\n'.join(str(client.get(k, '')) for k in ('name', 'contact', 'department', 'address', 'email') if client.get(k) and (k != 'address' or design['show_client_address']))
     if client.get('abn'): buyer += '\nABN: ' + client['abn']
     right_side += [p(buyer, right), Spacer(1, 3 * mm)]

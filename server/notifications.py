@@ -19,10 +19,10 @@ from flask import g, jsonify, request, session
 import workspace_time
 
 KINDS = {'receipts', 'invoicePaid', 'invoiceOverdue', 'emailFailure', 'budgets', 'bank'}
-TITLES = {'receipts': 'Documents ready for review', 'invoicePaid': 'Invoice marked paid',
+TITLES = {'documentViewed': 'Document opened online', 'receipts': 'Documents ready for review', 'invoicePaid': 'Invoice marked paid',
           'invoiceOverdue': 'Invoice overdue', 'emailFailure': 'Email delivery needs attention',
           'quoteAccepted': 'Quote accepted online', 'budgets': 'Budget threshold reached', 'bank': 'Bank feed needs attention'}
-BODIES = {'receipts': 'Open your document inbox to review the details.',
+BODIES = {'documentViewed': 'A shared document had its first interactive online view. This does not identify the viewer.', 'receipts': 'Open your document inbox to review the details.',
           'invoicePaid': 'An invoice has been marked paid. Tap to view it.',
           'invoiceOverdue': 'An invoice has an overdue balance. Tap to view it.',
           'emailFailure': 'An invoice email was not confirmed sent. Review its delivery status.',
@@ -67,6 +67,8 @@ def collect(user):
             result.append(event(f"overdue.{doc['id']}.{doc['created_at']}", 'invoiceOverdue', 'invoice', doc['id'], f"Invoice {doc['number']} has ${doc['balance_cents']/100:,.2f} outstanding."))
     if user['role'] == 'owner':
         recent = (today - timedelta(days=7)).isoformat()
+        for viewed in rows('''SELECT d.id,d.kind,d.number,v.campaign,v.first_view_at FROM billing_document_views v JOIN billing_documents d ON d.id=v.document_id WHERE v.first_view_at>=? ORDER BY v.first_view_at DESC''',(recent,)):
+            result.append(event('view.'+viewed['campaign'], 'documentViewed', viewed['kind'], viewed['id'], f"{viewed['kind'].title()} {viewed['number']} had its first interactive online view. This does not identify the viewer."))
         for quote in rows('''SELECT d.id,d.number,q.accepted_at
             FROM billing_quote_acceptance q JOIN billing_documents d ON d.id=q.document_id
             WHERE q.accepted_at>=? AND d.state='accepted' ORDER BY q.accepted_at DESC''', (recent,)):
