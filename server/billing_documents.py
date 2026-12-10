@@ -380,6 +380,8 @@ def send_document(did):
     notify = payload.get('notify_document_view', False)
     if type(notify) is not bool: fail('Choose on/off for online views.')
     view_url = None
+    if notify and doc['kind']=='quote' and payload.get('include_acceptance_link') is not True:
+        fail('Include the online quote acceptance link to enable quote view alerts.')
     if payload.get('include_acceptance_link') is True or (notify and doc['kind']=='quote'):
         if kind != 'document':
             fail('Only quote emails can include an online acceptance link.')

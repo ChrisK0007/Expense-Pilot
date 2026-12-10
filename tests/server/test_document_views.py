@@ -25,7 +25,7 @@ class DocumentViewsTest(unittest.TestCase):
     def send(self,doc,enabled=True):
         path=f"billing/documents/{doc['id']}";draft=self.owner.get('/api/'+path+'/email-draft').json
         with patch('billing.deliver',return_value=('sent','')) as mail:
-            r=self.call(self.owner,path+'/send',dict(recipient=draft['recipient'],subject=draft['subject'],body=draft['body'],version=draft['version'],request_key=draft['request_key'],notify_document_view=enabled))
+            r=self.call(self.owner,path+'/send',dict(recipient=draft['recipient'],subject=draft['subject'],body=draft['body'],version=draft['version'],request_key=draft['request_key'],notify_document_view=enabled,include_acceptance_link=enabled and doc['kind']=='quote'))
         self.assertEqual(r.status_code,200,r.json)
         message=mail.call_args.args[2]
         match=re.search(r'https://expenses.example.test(/(?:document|quote)/[\w-]{43})',message)
@@ -94,3 +94,21 @@ class DocumentViewsTest(unittest.TestCase):
         content=outgoing.get_body(preferencelist=('html',)).get_content()
         self.assertIn('>View invoice</a>',content);self.assertIn('Example business',content)
         self.assertIn('<strong>Total due: AU 110.00</strong>',content)
+
+    def test_normal_authorization_validation_and_link_quota(self):
+        doc=self.create();path,_=self.send(doc);nonce=self.nonce(path)
+        endpoint=path+'/view'
+        self.assertEqual(self.client.post(endpoint,json={'nonce':nonce,'interaction':True}).status_code,403)
+        self.assertEqual(self.client.post(endpoint,json={'nonce':nonce,'interaction':False},headers={'Origin':'http://localhost','Sec-Fetch-Site':'same-origin'}).status_code,400)
+        self.assertEqual(self.call(self.agent,f"billing/documents/{doc['id']}/view-link",{'version':self.get(doc['id'])['version']},'DELETE').status_code,403)
+        self.assertEqual(self.record(path,nonce,self.owner).status_code,204)
+        with app.app_context():
+            self.assertIsNone(db().execute('SELECT first_view_at FROM billing_document_views').fetchone()[0])
+            campaign=db().execute('SELECT campaign FROM billing_document_views').fetchone()[0]
+            import time
+            db().execute('INSERT INTO request_limits(key,count,until) VALUES (?,60,?)',('document-view:'+campaign,time.time()+60));db().commit()
+        self.assertEqual(self.record(path,nonce).status_code,429)
+        with app.app_context():
+            self.assertIsNone(db().execute('SELECT first_view_at FROM billing_document_views').fetchone()[0])
+        from log_privacy import redact
+        self.assertNotIn(path.rsplit('/',1)[-1],redact('GET '+path+'/view'))

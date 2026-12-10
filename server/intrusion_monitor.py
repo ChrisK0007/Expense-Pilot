@@ -39,7 +39,7 @@ def check():
         return None
     now = time.time()
     row = one('SELECT * FROM intrusion_sources WHERE key=?', (key,))
-    exempt = request.path in AUTH_PATHS or not (request.path.startswith('/api/') or request.path.startswith('/quote/') or request.path in DECOYS)
+    exempt = request.path in AUTH_PATHS or not (request.path.startswith('/api/') or request.path.startswith('/quote/') or request.path.startswith('/document/') or request.path in DECOYS)
     if policy == 'block' and row and row['blocked_until'] > now and not exempt:
         response = jsonify(error='Requests from this source are temporarily limited. Try later or sign in.')
         response.status_code = 429

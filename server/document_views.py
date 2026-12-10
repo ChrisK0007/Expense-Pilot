@@ -109,6 +109,14 @@ def record_view(token):
     doc,row=find(token)
     if not doc or proof != {'campaign':row['campaign']}:
         db().rollback(); return '', 404
+    # A per-link quota is shared by workers and stores no visitor address.
+    key = 'document-view:' + row['campaign']
+    clock = time.time()
+    db().execute('DELETE FROM request_limits WHERE key=? AND until<=?', (key, clock))
+    count = db().execute('SELECT count FROM request_limits WHERE key=?', (key,)).fetchone()
+    if count and count['count'] >= 60:
+        db().rollback(); return '', 429, {'Retry-After':'60'}
+    db().execute('INSERT INTO request_limits(key,count,until) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1', (key,clock+60))
     db().execute('UPDATE billing_document_views SET first_view_at=? WHERE document_id=? AND campaign=? AND first_view_at IS NULL AND revoked=0',
                  (now(),doc['id'],row['campaign']))
     db().commit()

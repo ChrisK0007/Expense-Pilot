@@ -21,7 +21,7 @@ const url=process.env.APP_URL||'http://127.0.0.1:8792',output=process.env.UI_OUT
    const detail=async()=>await(await context.request.get(url+'/api/billing/documents/'+doc.id)).json();
    await context.request.get(url+link);await recipient.request.get(url+link,{headers:{'Sec-Purpose':'prefetch'}});await recipient.request.head(url+link);
    assert.equal((await detail()).online_view.first_view_at,null);
-   await viewer.goto(url+link);await viewer.getByText('Synthetic document view',{exact:true}).waitFor();
+   await viewer.bringToFront();await viewer.goto(url+link);await viewer.getByText('Synthetic document view',{exact:true}).waitFor();
    assert.equal((await detail()).online_view.first_view_at,null);
    const seen=viewer.waitForResponse(r=>r.url().endsWith('/view')&&r.request().method()==='POST');
    await viewer.locator('h1').click();assert.equal((await seen).status(),204);
