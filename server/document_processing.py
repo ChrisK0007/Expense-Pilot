@@ -107,10 +107,8 @@ def office_preview(raw, extension):
 def worker(raw, extension, mode, page):
     import tempfile
     if extension == '.pdf':
-        from pypdf import PdfReader
-        pdf = PdfReader(io.BytesIO(raw))
-        if pdf.is_encrypted:
-            raise ValueError('This PDF is password-protected. Download it to view it, or upload an unencrypted copy for preview or import.')
+        from pdf_safety import readable_pdf
+        pdf = readable_pdf(raw)
         count = len(pdf.pages)
         if not 1 <= count <= 500:
             raise ValueError('PDF previews and imports support 1–500 pages. Download the original for larger files.')

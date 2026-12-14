@@ -1,4 +1,7 @@
 {
+  "1.0.7-beta.19": [
+    "Receipt and document readers now accept encrypted PDFs that open without a password and allow content copying. Separate messages explain opening passwords and copying restrictions. Original PDFs are preserved."
+  ],
   "1.0.7-beta.18": [
     "Invoices show rounded red DUE/OVERDUE or green PAID IN FULL badges and neutral grey headings.",
     "Opt in when emailing an invoice or quote to include a secure view link and receive a private first interactive online-view alert. PDF attachments and quote acceptance are preserved.",

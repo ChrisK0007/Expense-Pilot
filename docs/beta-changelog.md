@@ -1,3 +1,7 @@
+# 1.0.7-beta.19
+
+Receipt and document readers now accept encrypted PDFs that open without a password and allow content copying. Separate messages explain opening passwords and copying restrictions. Original PDFs are preserved.
+
 # 1.0.7-beta.18
 
 Rounded invoice payment badges, grey headings and opt-in owner-private online document-view alerts. See docs/document-views.md for privacy, expiry and detection limits.
