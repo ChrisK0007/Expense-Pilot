@@ -51,6 +51,26 @@ class NativeOvernightTest(unittest.TestCase):
         self.assertEqual(self.owner.get('/api/export?ledger=invalid').status_code,400)
         self.assertEqual(len(self.owner.get('/api/expenses').json),6,'Separation must not delete records')
 
+    def test_inline_allowance_updates_version_without_auto_claim(self):
+        tid=self.trip(allowance=0)
+        self.expense(self.owner,scope='work',trip_id=tid,meal='Dinner',amount=95,status='ready')
+        records=[dict(date='2026-10-08',Dinner=True,provided={'Breakfast':True})]
+        result=self.settings(tid,salary=160000,allowance_amount='80.00',days=records)
+        self.assertEqual(result.status_code,200,result.json)
+        review=result.json
+        self.assertEqual(review['allowance_cents'],8000)
+        self.assertEqual(review['claim_cents'],9500)
+        self.assertFalse(review['claim_current'])
+        rows={r['kind']:r for day in review['claim_review']['days'] for r in day['rows']}
+        self.assertEqual(rows['Breakfast']['status'],'provided')
+        self.assertEqual((rows['Dinner']['paid_cents'],rows['Dinner']['benchmark_cents']),(9500,7765))
+        self.assertEqual(rows['Dinner']['status'],'above_evidence_needed')
+        self.assertIsNone(review['claim_review']['estimate_cents'])
+        self.assertEqual(self.settings(tid,allowance_amount='-5').status_code,400)
+        self.assertEqual(self.settings(tid,version=review['version']-1,allowance_amount=1).status_code,409)
+        contradicted=[dict(date='2026-10-08',Dinner=True,provided={'Dinner':True})]
+        self.assertEqual(self.settings(tid,days=contradicted).status_code,400)
+
     def test_date_salary_boundaries_permissions_and_stale_versions(self):
         tid=self.trip(start='2026-06-30',end='2026-07-01')
         days=[dict(date=d,Dinner=True) for d in ['2026-06-30','2026-07-01']]

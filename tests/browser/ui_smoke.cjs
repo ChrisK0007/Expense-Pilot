@@ -282,9 +282,17 @@ async function main() {
     await page.getByRole('button',{name:'Spending & allowances',exact:true}).click();
     await page.getByLabel('Annual salary excluding allowances (AUD)').fill('100000');
     await page.getByLabel('2026-10-08 Dinner',{exact:true}).check();
+    await page.getByLabel('2026-10-08 Breakfast provided by employer',{exact:true}).check();
+    await page.getByLabel('Allowance received (AUD)',{exact:true}).fill('80');
     await page.getByRole('button',{name:'Save trip review',exact:true}).click();
     await page.getByText('ATO amount for selected meals/days:',{exact:false}).waitFor();
     assert.match(await page.locator('#modal').innerText(),/69\.00/);
+    await page.getByLabel('Travel day',{exact:true}).selectOption('2026-10-08');
+    const claim=page.locator('.overnight-claim-table');
+    assert.match(await claim.innerText(),/Provided by employer/);
+    assert.match(await claim.innerText(),/35\.00/);
+    assert.match(await claim.innerText(),/69\.00/);
+    assert.match(await page.locator('.overnight-review-metrics').innerText(),/80\.00/);
     await page.screenshot({path:output+'/overnight-comparison.png',fullPage:true});
     await page.keyboard.press('Escape');
 

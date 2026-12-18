@@ -33,3 +33,29 @@ h1{font-size:30px;font-weight:650;letter-spacing:-.9px}h2{font-size:18px;font-we
 .section-tools{margin:12px 0 20px}.section-tools>summary{cursor:pointer;color:var(--muted);font-size:.9rem}.section-tools[open]>summary{margin-bottom:12px}.section-tools .actions{flex-wrap:wrap}
 .date-calendar{position:fixed;inset:auto;margin:0;width:304px;max-width:calc(100vw - 16px);padding:12px;background:var(--surface);color:var(--ink,#202433);border:1px solid var(--line,#dcdce8);border-radius:12px;box-shadow:0 12px 40px #0003;z-index:10000;box-sizing:border-box}.calendar-heading{display:flex;align-items:center;gap:4px;margin-bottom:10px}.calendar-heading select{min-width:0;flex:1;padding:6px}.calendar-heading input{width:72px;min-width:0;padding:6px}.calendar-heading button{padding:5px 9px;font-size:1.2rem}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.calendar-weekday{text-align:center;font-size:.75rem;color:var(--muted);padding:5px 0}.calendar-day{padding:6px 0;min-height:32px;background:transparent;color:inherit;border:1px solid transparent;border-radius:6px;font-size:.85rem}.calendar-day:hover,.calendar-day:focus-visible{background:var(--soft,#efedff);color:var(--accent,#654cf5)}.calendar-day.selected{background:var(--accent,#654cf5);color:#fff}.calendar-day[aria-current=date]{border-color:var(--accent,#654cf5)}.calendar-day:disabled{opacity:.3}.calendar-footer{display:flex;justify-content:space-between;margin-top:8px}.calendar-footer button{font-size:.8rem;padding:5px 10px}
 .comparison-chart-wrap{position:relative}.chart-point{cursor:pointer;pointer-events:all;stroke-width:8px;stroke:transparent;paint-order:stroke fill}.chart-point:focus-visible{outline:2px solid var(--accent,#654cf5)}.chart-tooltip{position:absolute;z-index:2;background:var(--ink,#252b3b);color:var(--surface);padding:8px 12px;border-radius:7px;box-shadow:0 4px 15px #0002;font-size:.85rem;white-space:nowrap;pointer-events:none}.chart-tooltip[hidden]{display:none}
+
+/* Overnight review: show actual costs and the substantiation check before setup. */
+#modal:has(.overnight-review-metrics){width:min(1020px,calc(100vw - 24px));max-width:none}
+.overnight-review-title{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.overnight-review-title h3{font-size:19px}
+.overnight-review-title .field{margin-bottom:0;min-width:135px}
+.overnight-review-metrics.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+.overnight-review-metrics .card{padding:15px;min-width:0}
+.overnight-review-metrics .metric{font-size:clamp(17px,3vw,26px);line-height:1.2;margin:6px 0;overflow-wrap:anywhere}
+.overnight-review-costs{margin-bottom:18px}
+.overnight-review-costs .table-wrap{margin:8px 0}
+.overnight-review-costs .footnote{margin:8px 0}
+.overnight-claim-table td,.overnight-claim-table tbody th,.overnight-meal-grid td{padding:10px 12px}
+.overnight-claim-table tbody th{background:transparent;color:inherit;text-transform:none;font-size:inherit;letter-spacing:0}
+.overnight-claim-table td small,.overnight-meal-grid label{display:block}
+.overnight-claim-settings{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.overnight-claim-settings[open]>summary{margin-bottom:14px}
+.overnight-meal-grid label{white-space:nowrap}
+.overnight-meal-grid input[type=checkbox]{width:auto;margin-right:4px}
+@media(max-width:590px){
+  .overnight-review-metrics.cards{grid-template-columns:1fr}
+  .overnight-review-metrics .card{padding:12px}
+  .overnight-review-title .field{width:100%}
+  .overnight-claim-table td,.overnight-claim-table tbody th{padding-inline:8px}
+  .overnight-claim-table .pill{white-space:normal;display:inline-block;min-width:110px}
+}

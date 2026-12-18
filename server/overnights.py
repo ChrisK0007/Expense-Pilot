@@ -8,6 +8,7 @@ import json
 from datetime import date, timedelta
 from flask import Blueprint, g, jsonify, request
 from expense_core import allocations
+from overnight_claim_review import claim_review
 from workflow_core import digest
 from overnight_rates import CAPITALS, HIGH_COST, COUNTRY_GROUPS, OVERSEAS, options
 
@@ -111,7 +112,18 @@ def validate_settings(payload, trip, money):
         if not isinstance(row, dict) or row.get('date') not in allowed or row['date'] in seen: raise ValueError('Each travel day must appear once and fall inside the trip.')
         seen.add(row['date'])
         if any(not isinstance(row.get(meal, False), bool) for meal in MEALS): raise ValueError('Meal selections must be on or off.')
-        result.append({'date': row['date'], **{meal: row.get(meal, False) for meal in MEALS}})
+        provided = row.get('provided', {})
+        if not isinstance(provided, dict) or any(meal not in MEALS[:3] or type(value) is not bool
+                                                for meal,value in provided.items()):
+            raise ValueError('Choose valid employer-provided meals.')
+        if trip['scope'] != 'work' and any(provided.values()):
+            raise ValueError('Employer-provided meals apply to employment trips.')
+        if any(value and row.get(meal, False) for meal,value in provided.items()):
+            raise ValueError('A meal cannot be both personally paid and employer-provided.')
+        entry = {'date': row['date'], **{meal: row.get(meal, False) for meal in MEALS}}
+        if any(provided.values()):
+            entry['provided'] = {meal:True for meal,value in provided.items() if value}
+        result.append(entry)
     custom = {}
     if destination == 'custom':
         if not isinstance(payload.get('custom_rates', {}), dict): raise ValueError('Provide custom amounts for each meal.')
@@ -205,7 +217,8 @@ def comparison(trip, expenses):
             actual = sum(e['amount_cents'] for e in matching)
             allocated = sum(allocations(e)[0 if trip['scope'] == 'work' else 1] for e in matching if e['status'] == 'ready')
             result.append(dict(date=when, meal=meal, selected=included, actual_cents=actual, recorded_unreimbursed_cents=allocated,
-                               reasonable_cents=rates[index] if rates is not None and included else 0 if not included else None))
+                               reasonable_cents=rates[index] if rates is not None and included else 0 if not included else None,
+                               published_cents=rates[index] if rates is not None else None))
     actual = sum(e['amount_cents'] for e in expenses)
     reimbursed = sum(e['amount_cents'] for e in expenses if e['reimbursed'])
     comparable = sum(r['recorded_unreimbursed_cents'] for r in result if r['selected'])
@@ -221,6 +234,7 @@ def comparison(trip, expenses):
                 over_benchmark_cents=None if reasonable is None else comparable-reasonable,
                 destinations=options(years), overseas_days=daily, partial_days=partial_days, claim_cents=recorded, claim_current=current,
                 claim_stale=bool(settings.get('claim_stamp')) and not current,
+                claim_review=claim_review(trip, expenses, result, daily, settings, partial_days),
                 unclassified_cents=sum(e['amount_cents'] for e in expenses if not e['meal']),
                 missing_years=sorted(set(missing)), sources=sorted(sources), notice=NOTICE,
                 allowance_exception_may_apply=trip['scope']=='work' and trip['start']<trip['end'] and trip['allowance_cents']>0
@@ -256,16 +270,27 @@ def register(app, auth):
                     DO UPDATE SET employer=excluded.employer,band=excluded.band""",
                     [(trip['user_id'], int(year), employer.casefold(), employer, band)
                      for year, band in settings['salary_bands'].items()])
+            if 'allowance_amount' in payload:
+                if trip['scope'] != 'work':
+                    fail('Employer allowances apply to employment trips.')
+                allowance = money(payload['allowance_amount'] or 0)
+                if allowance < 0:
+                    fail('Enter a non-negative employer allowance.')
+                trip = {**trip, 'allowance_cents': allowance}
             confirm=payload.get('confirm_claim',False)
             if type(confirm) is not bool: fail('Use a valid claim confirmation.')
             if confirm:
                 expenses=rows('SELECT * FROM expenses WHERE trip_id=?',(tid,))
                 records=claim_records(trip,expenses)
+                provided_by_date = {r['date']:r.get('provided', {}) for r in settings['days']}
+                if any(provided_by_date.get(e['date'], {}).get(e['meal']) and e['amount_cents'] > 0 for e in records):
+                    fail('Review the logged expenses for employer-provided meals before confirming.')
                 part=0 if trip['scope']=='work' else 1
                 if sum(allocations(e)[part] for e in records)<=0:
                     fail('Review the eligible unreimbursed expenses before confirming this trip.')
                 settings['claim_stamp']=claim_stamp(trip,expenses)
-            db().execute('UPDATE trips SET comparison_json=?,comparison_version=comparison_version+1 WHERE id=?', (json.dumps(settings),tid))
+            db().execute('UPDATE trips SET comparison_json=?,allowance_cents=?,comparison_version=comparison_version+1 WHERE id=?',
+                         (json.dumps(settings),trip['allowance_cents'],tid))
             audit('overnight comparison updated',tid); db().commit()
             trip = one('SELECT * FROM trips WHERE id=?', (tid,))
         try:
