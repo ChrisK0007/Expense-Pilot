@@ -159,11 +159,13 @@ def pdf_document(doc):
     if doc['state'] in ('draft', 'void'): label = doc['state'].upper() + ' ' + label
     # Payment badges are presentation only; existing balances remain authoritative.
     heading = p(label, headline)
+    status = None
     if doc['kind'] == 'invoice' and doc['state'] == 'issued' and not doc.get('receipt'):
         from billing import local_today
-        from reportlab.platypus import Flowable
         status = display_status(doc, local_today())
-        badge_text = 'PAID IN FULL' if status == 'paid' else 'OVERDUE' if status == 'overdue' else 'DUE'
+    if status in ('paid', 'overdue'):
+        from reportlab.platypus import Flowable
+        badge_text = 'PAID IN FULL' if status == 'paid' else 'OVERDUE'
         badge_colour = colors.HexColor('#68a500' if status == 'paid' else '#ef4148')
         class InvoiceHeading(Flowable):
             def __init__(self):

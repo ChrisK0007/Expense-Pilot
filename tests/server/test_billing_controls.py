@@ -33,6 +33,42 @@ class BillingControlsTest(unittest.TestCase):
     def options(self, doc, options, enabled=True):
         return self.call(self.owner, f"billing/documents/{doc['id']}/reminders", {'version':doc['version'],'enabled':enabled,'options':options}, 'PUT')
 
+    def test_changed_default_flags_copied_and_recurring_drafts_without_rewriting_them(self):
+        old = 'Example original instructions'
+        new = 'Example revised instructions'
+        def defaults(value):
+            response = self.call(self.owner, 'billing/document-defaults', {'invoice_payment_details': value}, 'PUT')
+            self.assertEqual(response.status_code, 200, response.json)
+        defaults(old)
+        parent = self.issue(self.create())
+        self.assertEqual(parent['payment_details'], old)
+        schedule = self.call(self.owner, 'billing/schedules', dict(document_id=parent['id'], interval='monthly',
+                             start_date=self.today, terms=14))
+        self.assertEqual(schedule.status_code, 200, schedule.json)
+        self.assertFalse(self.owner.get('/api/billing/schedules').json[0]['payment_details_differ_from_default'])
+
+        defaults(new)
+        self.assertEqual(self.get(parent['id'])['payment_details'], old)
+        self.assertNotIn('payment_details_differ_from_default', self.get(parent['id']))
+        fresh = self.create()
+        self.assertEqual(fresh['payment_details'], new)
+        self.assertFalse(fresh['payment_details_differ_from_default'])
+        copied = self.action(parent, 'duplicate')
+        self.assertEqual(copied.status_code, 200, copied.json)
+        draft = self.get(copied.json['id'])
+        self.assertEqual(draft['payment_details'], old)
+        self.assertTrue(draft['payment_details_differ_from_default'])
+        self.assertTrue(self.owner.get('/api/billing/schedules').json[0]['payment_details_differ_from_default'])
+        self.assertEqual(self.call(self.owner, 'billing/schedules/run', {}).json['created'], 1)
+        generated = next(d for d in self.owner.get('/api/billing/documents').json if d['schedule_id'])
+        persisted = self.get(generated['id'])
+        self.assertEqual(persisted['payment_details'], old)
+        self.assertTrue(persisted['payment_details_differ_from_default'])
+        self.assertEqual(persisted['state'], 'draft')
+        self.assertEqual(persisted['emails'], [])
+        self.assertFalse(billing.payment_details_differ('A\r\nB', 'A\nB '))
+        self.assertTrue(billing.payment_details_differ('A', ''))
+
     def test_service_edit_changes_future_lines_and_preserves_existing_documents(self):
         result=self.call(self.owner,'billing/services',dict(description='Flight test',unit_price='450',tax='gst'))
         sid=result.json['id'];service=self.owner.get('/api/billing/services').json[0]

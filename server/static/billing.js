@@ -13,6 +13,9 @@ const Billing = (() => {
     try { await handler(el); } catch (error) { toast(error.message); } finally { el.disabled = false; }
   };});
   const go = key => navigate(key);
+  const paymentDetailsNotice = d => d.payment_details_differ_from_default
+    ? '<p class="notice payment-details-review">Payment instructions differ from your current default. Check them before issuing.</p>'
+    : '';
   function navigation(active){
     const pages=[['invoices','Invoices'],['quotes','Quotes'],['clients','Clients'],['recurring','Recurring invoices'],['services','Services & prices'],['time','Billable time']];
     return `<nav class="billing-tabs" aria-label="Billing pages">${pages.map(([key,title])=>`<button type="button" data-billing-page="${key}" class="${key===active?'active':''}" ${key===active?'aria-current="page"':''}>${title}</button>`).join('')}${owner()?`<button type="button" id="branding-tab" ${active==='branding'?'class="active" aria-current="page"':''}>Branding</button><button type="button" id="email-settings-tab">Email settings</button>`:''}</nav>`;
@@ -91,6 +94,16 @@ const Billing = (() => {
       instructions.value=config.defaults.invoice_payment_details;
       instructions.dispatchEvent(new Event('input',{bubbles:true}));
     });
+    if(doc?.kind==='invoice'&&doc.state==='draft'){
+      const instructions=$('#payment_details'),defaultText=config.defaults.invoice_payment_details;
+      const comparable=value=>String(value??'').replace(/\r\n?/g,'\n').trim();
+      const note=document.createElement('p');
+      note.className='notice payment-details-review';note.setAttribute('role','status');
+      note.textContent='Payment instructions differ from your current default. Use the default or keep the saved instructions if they are intentional.';
+      instructions.closest('.field').after(note);
+      const review=()=>{note.hidden=comparable(instructions.value)===comparable(defaultText);};
+      instructions.addEventListener('input',review);review();
+    }
     $('#client_id').required=true;
     const selectedClient=()=>active.find(client=>String(client.id)===$('#client_id').value);
     const contactLabel=contact=>[contact.name,contact.department,contact.email].filter(Boolean).join(' · ');
@@ -166,12 +179,43 @@ const Billing = (() => {
     });
     click('#add-line',()=>{if(lines.children.length>=100)return toast('Maximum 100 lines.');addLine();});
     if($('#add_service'))$('#add_service').onchange=e=>{const s=services.find(s=>String(s.id)===e.target.value);if(s)addLine({description:s.description,unit_price:(s.unit_cents/100).toFixed(2),tax:s.tax,quantity_type:s.quantity_type});e.target.value='';};
-    formHandler('#document-form',async(data,form)=>{try{data.kind=type;data.due_date_manual=manualDue;if(type==='invoice'&&owner())data.reminders_enabled=form.elements.reminders_enabled.checked;data.lines=getLines();if(!data.client_id)throw Error('Select the client for this document.');if(doc)data.version=doc.version;Object.assign(data,await BillingWorkspace.beforeSubmit());const result=await api('billing/documents'+(doc?'/'+doc.id:''),data,doc?'PUT':'POST');BillingWorkspace.complete();await navigate(type==='quote'?'quotes':'invoices');await view(doc?doc.id:result.id);}catch(e){BillingWorkspace.resume();throw e;}});
+    formHandler('#document-form',async(data,form)=>{
+      let result;
+      try{
+        data.kind=type;data.due_date_manual=manualDue;
+        if(type==='invoice'&&owner())data.reminders_enabled=form.elements.reminders_enabled.checked;
+        data.lines=getLines();
+        if(!data.client_id)throw Error('Select the client for this document.');
+        if(doc)data.version=doc.version;
+        Object.assign(data,await BillingWorkspace.beforeSubmit());
+        result=await api('billing/documents'+(doc?'/'+doc.id:''),data,doc?'PUT':'POST');
+      }catch(e){BillingWorkspace.resume();throw e;}
+      BillingWorkspace.complete();
+      const id=doc?doc.id:result.id;
+      try{
+        if(type==='invoice'&&(!doc||doc.state==='draft')){
+          // Replace the editor directly with the saved preview, without a list
+          // navigation dismissing the preview between saving and issuing.
+          if(await view(id,{showPreview:true,stillHere:()=>form.isConnected})){
+            void documents('invoice');
+          }
+        }else{
+          await navigate(type==='quote'?'quotes':'invoices');await view(id);
+        }
+      }catch(e){
+        // Saving succeeded. Never present this as a failed save or allow a retry
+        // of the original create operation just because the preview failed.
+        if(form.isConnected)await navigate(type==='quote'?'quotes':'invoices');
+        toast('Saved, but the preview could not open. Open the document from the list to retry.');
+      }
+    });
     const form=$('#document-form');
     await BillingWorkspace.mount({doc,type,title,recovery,form,gather:(loose=false)=>{const data=loose?Object.fromEntries(new FormData(form)):formData(form);if(loose)form.querySelectorAll('[data-date=au]').forEach(el=>{try{data[el.name]=dateValue(el);}catch{data[el.name]=el.value;}});return {...data,kind:type,client_selected:!!data.client_id,due_date_manual:manualDue,reminders_enabled:form.elements.reminders_enabled?.checked??false,lines:getLines(),...(doc?{version:doc.version}:{})};}});
   }
-  async function view(id) {
+  async function view(id,{showPreview=false,stillHere=()=>true}={}) {
     const d=await api(`billing/documents/${id}`);
+    if(!stillHere())return false;
+    showPreview=d.kind==='invoice'&&(showPreview||d.state==='draft');
     const isDraft=d.state==='draft', canEditInvoice=d.kind==='invoice'&&['draft','issued'].includes(d.state)&&!(d.paid_cents>0&&d.balance_cents<=0), canSend=!['void','declined','converted'].includes(d.state);
     let buttons=link('↓ Download PDF',`/api/billing/documents/${id}/pdf`);
     if(d.kind==='invoice'&&d.state==='issued'&&d.paid_cents>0)buttons+=link('Download payment receipt',`/api/billing/documents/${id}/receipt`);
@@ -197,9 +241,17 @@ const Billing = (() => {
       : acceptance?.linked
         ? `<p class="notice">${d.state==='accepted'?'Client can view the accepted quote.':`Online acceptance link prepared for ${esc(acceptance.recipient)}.`}</p>`
         : '';
-    billingModal(d.number,`${viewNotice}${acceptanceNotice}${d.needs_reissue?'<p class="notice">Changes saved. Reissue this invoice to confirm the corrected version.</p>':''}<div class="document-heading"><div>${badge(d)}<h2>${esc(d.client.name)}</h2><p>${esc(d.client.email||'No client email saved')}</p></div><div class="right"><span class="muted">Total AUD</span><div class="metric">${money(d.total_cents)}</div>${d.kind==='invoice'?`<p>Balance ${money(d.balance_cents)}</p>`:''}</div></div><div class="actions document-actions">${buttons}</div>${owner()&&d.kind==='invoice'?BillingMail.invoiceReminderSummary(d):''}<div class="grid2 document-meta"><p><strong>Issue date</strong><br>${esc(dateAU(d.issue_date))}</p><p><strong>${d.kind==='quote'?'Valid until':'Due date'}</strong><br>${esc(dateAU(d.due_date))}</p></div><div class="table-wrap"><table><thead><tr><th>Description</th><th>Qty</th><th class="right">Unit</th><th>GST</th><th class="right">Total</th></tr></thead><tbody>${d.lines.map(l=>`<tr><td class="preserve-lines">${esc(l.description)}${Number(l.discount)?`<br><small>${esc(l.discount)}% discount</small>`:''}</td><td>${esc(l.quantity)}</td><td class="right">${money(Math.round(Number(l.unit_price)*100))}</td><td>${l.tax==='gst'?'10%':l.tax==='gst_free'?'GST-free':'No GST'}</td><td class="right">${money(l.total_cents)}</td></tr>`).join('')}</tbody></table></div><p class="right"><strong>Subtotal ${money(d.subtotal_cents)} · GST ${money(d.gst_cents)} · Total ${money(d.total_cents)}</strong></p><p class="footnote">${d.tax_mode==='inclusive'?'Unit prices include GST.':d.tax_mode==='exclusive'?'Unit prices exclude GST.':'No GST charged.'}</p>${d.reference?`<p>Reference: ${esc(d.reference)}</p>`:''}${d.payment_details?`<h3>Payment instructions</h3><p class="preserve-lines">${esc(d.payment_details)}</p>`:''}${d.notes?`<h3>Notes & terms</h3><p class="preserve-lines">${esc(d.notes)}</p>`:''}${d.payments.length?`<h3>Payment history</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Reference</th><th>Amount</th><th></th></tr></thead><tbody>${d.payments.map(p=>`<tr><td>${esc(dateAU(p.date))}</td><td>${esc(p.reference)}${p.reversed_at?`<br><small>Reversed: ${esc(p.reversal_reason)}</small>`:''}</td><td>${money(p.amount_cents)}</td><td>${bookkeeper()&&!p.reversed_at?`<button class="ghost reverse-payment" data-id="${p.id}">Reverse record</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:''}${bookkeeper()?`<h3>Email history</h3>${d.emails.length?d.emails.map(e=>`<div class="email-history"><strong>${esc(e.state==='sent'?'Sent / mail server accepted':e.state)}</strong> · ${esc(e.recipient)}<br><small>${esc(dateAU(e.created_at))} · ${esc(e.subject)}</small>${e.error?`<p>${esc(e.error)}</p>`:''}${['sending','unknown'].includes(e.state)?`<button class="secondary resolve-email" data-id="${e.id}">Confirm delivery status</button>`:''}</div>`).join(''):'<p class="muted">No email has been sent for this document.</p>'}<div class="actions document-actions"><button class="secondary" id="duplicate-document">Duplicate as draft</button>${d.kind==='invoice'&&d.state!=='void'?'<button class="secondary" id="schedule-document">Make recurring</button>':''}${!isDraft&&!['void','converted'].includes(d.state)&&!d.paid_cents?'<button class="danger" id="void-document">Void document</button>':''}${d.kind==='invoice'||isDraft||d.state==='accepted'?`<button class="danger" id="delete-document">${d.kind==='invoice'?'Delete invoice':isDraft?'Delete draft':'Delete quote'}</button>`:''}</div>`:''}`);
+    billingModal(d.number,`${paymentDetailsNotice(d)}${viewNotice}${acceptanceNotice}${d.needs_reissue?'<p class="notice">Changes saved. Reissue this invoice to confirm the corrected version.</p>':''}<div class="document-heading"><div>${badge(d)}<h2>${esc(d.client.name)}</h2><p>${esc(d.client.email||'No client email saved')}</p></div><div class="right"><span class="muted">Total AUD</span><div class="metric">${money(d.total_cents)}</div>${d.kind==='invoice'?`<p>Balance ${money(d.balance_cents)}</p>`:''}</div></div><div class="actions document-actions">${buttons}</div>${showPreview?'<section class="invoice-live-preview" aria-label="Saved invoice PDF preview"><h3>PDF preview</h3><div id="saved-invoice-preview" aria-live="polite">Loading saved PDF…</div></section>':''}${owner()&&d.kind==='invoice'?BillingMail.invoiceReminderSummary(d):''}<div class="grid2 document-meta"><p><strong>Issue date</strong><br>${esc(dateAU(d.issue_date))}</p><p><strong>${d.kind==='quote'?'Valid until':'Due date'}</strong><br>${esc(dateAU(d.due_date))}</p></div><div class="table-wrap"><table><thead><tr><th>Description</th><th>Qty</th><th class="right">Unit</th><th>GST</th><th class="right">Total</th></tr></thead><tbody>${d.lines.map(l=>`<tr><td class="preserve-lines">${esc(l.description)}${Number(l.discount)?`<br><small>${esc(l.discount)}% discount</small>`:''}</td><td>${esc(l.quantity)}</td><td class="right">${money(Math.round(Number(l.unit_price)*100))}</td><td>${l.tax==='gst'?'10%':l.tax==='gst_free'?'GST-free':'No GST'}</td><td class="right">${money(l.total_cents)}</td></tr>`).join('')}</tbody></table></div><p class="right"><strong>Subtotal ${money(d.subtotal_cents)} · GST ${money(d.gst_cents)} · Total ${money(d.total_cents)}</strong></p><p class="footnote">${d.tax_mode==='inclusive'?'Unit prices include GST.':d.tax_mode==='exclusive'?'Unit prices exclude GST.':'No GST charged.'}</p>${d.reference?`<p>Reference: ${esc(d.reference)}</p>`:''}${d.payment_details?`<h3>Payment instructions</h3><p class="preserve-lines">${esc(d.payment_details)}</p>`:''}${d.notes?`<h3>Notes & terms</h3><p class="preserve-lines">${esc(d.notes)}</p>`:''}${d.payments.length?`<h3>Payment history</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Reference</th><th>Amount</th><th></th></tr></thead><tbody>${d.payments.map(p=>`<tr><td>${esc(dateAU(p.date))}</td><td>${esc(p.reference)}${p.reversed_at?`<br><small>Reversed: ${esc(p.reversal_reason)}</small>`:''}</td><td>${money(p.amount_cents)}</td><td>${bookkeeper()&&!p.reversed_at?`<button class="ghost reverse-payment" data-id="${p.id}">Reverse record</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:''}${bookkeeper()?`<h3>Email history</h3>${d.emails.length?d.emails.map(e=>`<div class="email-history"><strong>${esc(e.state==='sent'?'Sent / mail server accepted':e.state)}</strong> · ${esc(e.recipient)}<br><small>${esc(dateAU(e.created_at))} · ${esc(e.subject)}</small>${e.error?`<p>${esc(e.error)}</p>`:''}${['sending','unknown'].includes(e.state)?`<button class="secondary resolve-email" data-id="${e.id}">Confirm delivery status</button>`:''}</div>`).join(''):'<p class="muted">No email has been sent for this document.</p>'}<div class="actions document-actions"><button class="secondary" id="duplicate-document">Duplicate as draft</button>${d.kind==='invoice'&&d.state!=='void'?'<button class="secondary" id="schedule-document">Make recurring</button>':''}${!isDraft&&!['void','converted'].includes(d.state)&&!d.paid_cents?'<button class="danger" id="void-document">Void document</button>':''}${d.kind==='invoice'||isDraft||d.state==='accepted'?`<button class="danger" id="delete-document">${d.kind==='invoice'?'Delete invoice':isDraft?'Delete draft':'Delete quote'}</button>`:''}</div>`:''}`);
     $('#modal').classList.add('billing-dialog');
-    const action=async name=>{const r=await api(`billing/documents/${id}/action`,{action:name,version:d.version});await view(r.id);if(['invoices','quotes'].includes(page))documents(kind);};
+    const preview=$('#saved-invoice-preview');
+    if(preview)void renderSavedPreview(preview,d);
+    const heading=$('#modal-heading');
+    const action=async name=>{
+      const stillHere=()=>heading.isConnected&&$('#modal').open;
+      const r=await api(`billing/documents/${id}/action`,{action:name,version:d.version});
+      if(stillHere())await view(r.id,{showPreview:String(r.id)===String(id)&&showPreview,stillHere});
+      if(['invoices','quotes'].includes(page))documents(kind);
+    };
     click('#edit-document',()=>edit(d,d.kind));click('#edit-wording',()=>editWording(d));
     click('#issue-document',async()=>{if(confirm(d.needs_reissue?'Reissue the corrected invoice? No email will be sent.':'Issue this document? No email will be sent.'))await action('issue');});
     click('#send-document',()=>compose(d,false));click('#remind-document',()=>compose(d,true));
@@ -225,7 +277,30 @@ const Billing = (() => {
     });
     click('.reverse-payment',async b=>{const reason=prompt('Reason for correcting this payment record? This does not refund money.');if(!reason)return;await api(`billing/payments/${b.dataset.id}/reverse`,{reason,version:d.version});await view(id);});
     click('.resolve-email',async b=>{billingModal('Confirm email delivery',`<p>Check your email provider’s sent or delivery logs first. An uncertain message may already have reached the client.</p><form id="resolve-form">${select('What did your provider confirm?','state',[['sent','Message was sent'],['failed','Message was not sent — allow retry']])}<button type="submit">Save confirmed status</button></form>`);formHandler('#resolve-form',async data=>{await api(`billing/emails/${b.dataset.id}/resolve`,data);await view(id);});});
+    return true;
   }
+  async function renderSavedPreview(panel,d){
+    try{
+      const result=await api(`billing/documents/${d.id}/pdf-preview?version=${d.version}`);
+      if(!panel.isConnected||!$('#modal').open)return;
+      const paper=document.createElement('img');
+      paper.className='invoice-paper';
+      paper.alt='Saved invoice PDF preview, first page';
+      paper.src='data:image/png;base64,'+result.image;
+      const children=[paper];
+      if(result.pages>1){
+        const count=document.createElement('p');
+        count.className='footnote';
+        count.textContent='Showing page 1 of '+result.pages+'. Download the PDF to see all pages.';
+        children.push(count);
+      }
+      panel.replaceChildren(...children);
+    }catch(e){
+      if(!panel.isConnected||!$('#modal').open)return;
+      panel.textContent=e.status===409?'This invoice changed. Close and reopen it to preview the current revision.':'Could not load the preview. The saved PDF is available above.';
+    }
+  }
+
   function editWording(d){
     billingModal(`Edit wording · ${esc(d.number)}`,`<form id="wording-form"><div class="notice">Update the text shown on this ${d.kind}. Amounts, GST, dates and payment records stay the same. Previously emailed PDFs stay as sent; email the updated document again if needed.</div>${field('Reference / purchase order','reference','text',d.reference,'maxlength="100"')}${d.lines.map((l,i)=>area('wording-line-'+i,'Line '+(i+1)+' description',l.description,1000)).join('')}${area('notes','Notes & terms',d.notes)}${d.kind==='invoice'?area('payment_details','Payment instructions',d.payment_details,2000):''}<div class="modal-footer"><button type="submit">Save wording</button></div></form>`);
     $('#modal').classList.add('billing-dialog');
@@ -386,7 +461,7 @@ const Billing = (() => {
   }
   async function recurringPage() {
     $('#content').innerHTML=heading('Recurring invoices','Recurring invoice drafts appear automatically while the container is running.','<button class="secondary" id="run-schedules" disabled>Generate due drafts now</button>')+navigation('recurring');bindNavigation();
-    await run(async()=>{const items=await api('billing/schedules');if(page!=='recurring')return;$('#content').insertAdjacentHTML('beforeend',WorkspaceUI.metrics([['Active schedules',items.filter(s=>s.active).length,'Generate drafts on their saved dates','clock'],['Paused / complete',items.filter(s=>!s.active).length,'Retained for your records','file']])+`<div class="notice">Drafts are never emailed automatically. Create a schedule from an invoice’s <strong>Make recurring</strong> button. Missed dates are caught up when the container restarts.</div><div class="grid3">${items.map(s=>`<section class="card schedule-card"><span class="pill ${s.active?'business':''}">${s.active?'Active':'Paused / complete'}</span><h2>${esc(s.client_name)}</h2><p>${esc(s.interval)} · next draft ${esc(dateAU(s.next_date))}</p><p class="footnote">Payment terms ${s.terms} days${s.end_date?' · Ends '+esc(dateAU(s.end_date)):''}</p>${s.last_error?`<p class="error">${esc(s.last_error)}</p>`:''}<button class="secondary schedule-toggle" data-id="${s.id}" data-active="${s.active}" data-next="${esc(s.next_date)}">${s.active?'Pause':'Resume'}</button></section>`).join('')}</div>${items.length?'':'<div class="empty"><h2>Set up your first repeating invoice</h2><p>Open a saved invoice and choose Make recurring.</p></div>'}`);$('#run-schedules').disabled=false;click('#run-schedules',async()=>{const r=await api('billing/schedules/run',{});toast(`${r.created} draft invoice(s) created.`);recurringPage();});click('.schedule-toggle',async b=>{let next=b.dataset.next;if(b.dataset.active!=='1'&&next<today()){next=prompt('Next draft date (DD/MM/YYYY). Paused dates will be skipped.',dateAU(today()));if(!next)return;next=dateISO(next);}await api(`billing/schedules/${b.dataset.id}`,{active:b.dataset.active!=='1',next_date:next},'PUT');recurringPage();});});
+    await run(async()=>{const items=await api('billing/schedules');if(page!=='recurring')return;$('#content').insertAdjacentHTML('beforeend',WorkspaceUI.metrics([['Active schedules',items.filter(s=>s.active).length,'Generate drafts on their saved dates','clock'],['Paused / complete',items.filter(s=>!s.active).length,'Retained for your records','file']])+`<div class="notice">Drafts are never emailed automatically. Create a schedule from an invoice’s <strong>Make recurring</strong> button. Missed dates are caught up when the container restarts.</div><div class="grid3">${items.map(s=>`<section class="card schedule-card"><span class="pill ${s.active?'business':''}">${s.active?'Active':'Paused / complete'}</span><h2>${esc(s.client_name)}</h2><p>${esc(s.interval)} · next draft ${esc(dateAU(s.next_date))}</p><p class="footnote">Payment terms ${s.terms} days${s.end_date?' · Ends '+esc(dateAU(s.end_date)):''}</p>${s.payment_details_differ_from_default?'<p class="notice payment-details-review">This schedule uses different payment instructions from your current default. Check generated drafts before issuing.</p>':''}${s.last_error?`<p class="error">${esc(s.last_error)}</p>`:''}<button class="secondary schedule-toggle" data-id="${s.id}" data-active="${s.active}" data-next="${esc(s.next_date)}">${s.active?'Pause':'Resume'}</button></section>`).join('')}</div>${items.length?'':'<div class="empty"><h2>Set up your first repeating invoice</h2><p>Open a saved invoice and choose Make recurring.</p></div>'}`);$('#run-schedules').disabled=false;click('#run-schedules',async()=>{const r=await api('billing/schedules/run',{});toast(`${r.created} draft invoice(s) created.`);recurringPage();});click('.schedule-toggle',async b=>{let next=b.dataset.next;if(b.dataset.active!=='1'&&next<today()){next=prompt('Next draft date (DD/MM/YYYY). Paused dates will be skipped.',dateAU(today()));if(!next)return;next=dateISO(next);}await api(`billing/schedules/${b.dataset.id}`,{active:b.dataset.active!=='1',next_date:next},'PUT');recurringPage();});});
   }
   async function incomePage() {
     const current=today(),start=(Number(current.slice(0,4))-(Number(current.slice(5,7))<7?1:0))+'-07-01';

@@ -306,3 +306,110 @@ class DocumentViewMigrationTest(unittest.TestCase):
         c.execute('DELETE FROM billing_documents WHERE id=1')
         self.assertEqual(c.execute('SELECT COUNT(*) FROM billing_document_views').fetchone()[0],0)
         self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(),[]);c.close()
+
+
+class Stable106DiskUpgradeTest(unittest.TestCase):
+    def test_populated_stable_106_upgrades_on_disk_without_data_loss(self):
+        from contextlib import closing
+        from hashlib import sha256
+        from tempfile import TemporaryDirectory
+
+        files = sorted(Path(migrations.__file__).parent.glob('m[0-9][0-9][0-9]_*.py'))
+        stable_files = [p for p in files if p.name < 'm029_']
+        self.assertEqual([p.name[:4] for p in stable_files], [f'm{n:03}' for n in range(1, 29)])
+        # Ordered migration names/checksums from the v1.0.6 release commit
+        # c45956adac37d9bc792271375b29e88d25c2fb86.
+        known_history = ''.join(f'{p.stem} {sha256(p.read_bytes()).hexdigest()}\n' for p in stable_files)
+        self.assertEqual(sha256(known_history.encode()).hexdigest(),
+                         '773b25b8c0306f94695eebbfd489588f53aecf7e37fec255dcd84ec30e65ee1c')
+
+        def open_db(path):
+            conn = sqlite3.connect(path)
+            conn.execute('PRAGMA foreign_keys=ON')
+            return closing(conn)
+
+        def ledger(conn):
+            return conn.execute('SELECT version,checksum,applied_at FROM schema_migrations ORDER BY version').fetchall()
+
+        def healthy(conn):
+            self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
+            self.assertEqual(conn.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'stable-to-beta.sqlite'
+            backup = Path(tmp) / 'untouched-stable-backup.sqlite'
+            with open_db(path) as c:
+                with patch('migrations.Path.glob', return_value=stable_files):
+                    apply(c)
+                c.executescript("""
+                    INSERT INTO users(id,name,email,password,role) VALUES
+                        (1,'Synthetic owner','owner@example.test','synthetic-hash','owner'),
+                        (2,'Synthetic adviser','adviser@example.test','synthetic-hash','tax_agent');
+                    INSERT INTO receipts(id,user_id,filename,mime) VALUES
+                        ('example-original',1,'example.png','image/png');
+                    INSERT INTO expenses(id,user_id,date,merchant,amount_cents,scope,category,status,receipt_id,work_percent,business_percent)
+                    VALUES (1,1,'2026-10-08','Synthetic supplier',50000,'split','Equipment','ready','example-original',30,40);
+                    INSERT INTO equipment_assets(id,user_id,name,acquired,cost_cents,work_percent,business_percent,expense_id)
+                    VALUES (1,1,'Synthetic tablet','2026-10-08',50000,30,40,1);
+                    INSERT INTO equipment_depreciation(asset_id,year,amount_cents,notes,confirmed,work_percent,business_percent,claimable_cents)
+                    VALUES (1,2026,20000,'Synthetic reviewed basis',1,30,40,20000);
+                    INSERT INTO tax_documents(id,user_id,title,filename,content_type,size_bytes,sha256,year)
+                    VALUES ('example-doc',1,'Synthetic statement','example.pdf','application/pdf',99,'synthetic-checksum',2026);
+                    INSERT INTO adviser_years(agent_id,year) VALUES (2,2026);
+                    INSERT INTO adviser_documents(agent_id,document_id) VALUES (2,'example-doc');
+                    INSERT INTO vehicles(id,user_id,name) VALUES (1,1,'Synthetic vehicle');
+                    INSERT INTO vehicle_journeys(id,vehicle_id,date,origin,destination,purpose,scope,odometer_start,odometer_end,distance_m)
+                    VALUES (1,1,'2026-10-08','Place A','Place B','Synthetic journey','work',100000,124000,24000);
+                    INSERT INTO billing_clients(id,name) VALUES (1,'Synthetic customer');
+                    INSERT INTO billing_documents(id,kind,number,state,client_id,client,business,issue_date,due_date,lines,tax_mode,subtotal_cents,gst_cents,total_cents,created_at)
+                    VALUES (1,'invoice','INV-0042','paid',1,'{}','{}','2026-10-08','2026-10-22','[]','none',4500,0,4500,'2026-10-08');
+                    INSERT INTO billing_payments(id,document_id,date,amount_cents,reference,request_key,created_at)
+                    VALUES (1,1,'2026-10-09',4500,'Synthetic payment','synthetic-key','2026-10-09');
+                    INSERT INTO login_sessions(token_hash,user_id,kind,expires)
+                    VALUES ('synthetic-session',1,'auth',9999999999);
+                """)
+                c.commit()
+                healthy(c)
+                stable_ledger = ledger(c)
+                self.assertEqual(len(stable_ledger), 28)
+                tables = ('users','receipts','expenses','equipment_assets','equipment_depreciation',
+                          'tax_documents','adviser_years','adviser_documents','vehicles','vehicle_journeys',
+                          'billing_clients','billing_documents','billing_payments','login_sessions')
+                queries = {}
+                for table in tables:
+                    columns = ','.join(f'"{r[1]}"' for r in c.execute(f'PRAGMA table_info("{table}")'))
+                    queries[table] = f'SELECT {columns} FROM "{table}" ORDER BY rowid'
+                before = {table:c.execute(query).fetchall() for table,query in queries.items()}
+                self.assertTrue(all(before.values()))
+                with open_db(backup) as target:
+                    c.backup(target)
+
+            # Exercise a closed/reopened, real on-disk stable database.
+            with open_db(path) as c:
+                apply(c)
+                healthy(c)
+                for table,query in queries.items():
+                    with self.subTest(table=table):
+                        self.assertEqual(c.execute(query).fetchall(),before[table])
+                upgraded = ledger(c)
+                self.assertEqual(upgraded[:28],stable_ledger)
+                self.assertEqual([row[0] for row in upgraded],[p.stem for p in files])
+                self.assertIn('m043_document_views',[row[0] for row in upgraded])
+                post_upgrade = list(c.iterdump())
+
+            with open_db(path) as c:
+                apply(c)
+                self.assertEqual(ledger(c),upgraded)
+                self.assertEqual(list(c.iterdump()),post_upgrade)
+                healthy(c)
+                with patch('migrations.Path.glob', return_value=stable_files):
+                    with self.assertRaisesRegex(RuntimeError,'Database has newer migrations'):
+                        apply(c)
+                self.assertEqual(list(c.iterdump()),post_upgrade)
+
+            with open_db(backup) as c:
+                with patch('migrations.Path.glob', return_value=stable_files):
+                    apply(c)
+                self.assertEqual(ledger(c),stable_ledger)
+                self.assertEqual({table:c.execute(query).fetchall() for table,query in queries.items()},before)
+                healthy(c)

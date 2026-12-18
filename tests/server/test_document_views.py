@@ -5,11 +5,10 @@ import re
 import unittest
 from unittest.mock import patch
 from email.message import EmailMessage
-from datetime import timedelta
+from datetime import date, timedelta
 from pypdf import PdfReader
 import test_billing
 from app import app, db
-from billing_core import pdf_document
 from billing_email_core import add_message_content
 
 class DocumentViewsTest(unittest.TestCase):
@@ -28,6 +27,7 @@ class DocumentViewsTest(unittest.TestCase):
             r=self.call(self.owner,path+'/send',dict(recipient=draft['recipient'],subject=draft['subject'],body=draft['body'],version=draft['version'],request_key=draft['request_key'],notify_document_view=enabled,include_acceptance_link=enabled and doc['kind']=='quote'))
         self.assertEqual(r.status_code,200,r.json)
         message=mail.call_args.args[2]
+        self.sent_pdf=mail.call_args.args[3]
         match=re.search(r'https://expenses.example.test(/(?:document|quote)/[\w-]{43})',message)
         return match[1] if match else None,message
     def nonce(self,path,client=None,**kw):
@@ -80,15 +80,53 @@ class DocumentViewsTest(unittest.TestCase):
         self.assertEqual(self.get(doc['id'])['state'],'issued')
         self.assertEqual(self.client.post(path,data={'full_name':'Example Person','authorised':'yes'}).status_code,303)
         self.assertEqual(self.get(doc['id'])['state'],'accepted')
-    def test_pdf_badges_and_email_link_with_signature(self):
-        doc=self.create();doc.update(state='issued',balance_cents=11000,paid_cents=0)
-        for status in ('due','overdue','paid'):
-            if status=='overdue':
-                from datetime import date
-                doc['due_date']=(date.fromisoformat(self.today)-timedelta(days=1)).isoformat()
-            if status=='paid':doc.update(balance_cents=0,paid_cents=11000)
-            text=PdfReader(io.BytesIO(pdf_document(doc))).pages[0].extract_text()
-            self.assertIn({'due':'DUE','overdue':'OVERDUE','paid':'PAID IN FULL'}[status],text)
+    def test_invoice_badges_on_linked_page_and_pdfs(self):
+        invoice_date = date.fromisoformat(self.today)
+        due = invoice_date + timedelta(days=14)
+        doc = self.create(due_date=due.isoformat())
+        path, _ = self.send(doc)
+        endpoints = f"/api/billing/documents/{doc['id']}"
+        due_text = due.strftime('%d/%m/%Y')
+
+        def check_pdf(data, badge=None):
+            rendered = PdfReader(io.BytesIO(data)).pages[0].extract_text()
+            self.assertIn(due_text, rendered)
+            self.assertNotRegex(rendered, r'\bDUE\b')
+            for text in ('OVERDUE', 'PAID IN FULL'):
+                if text == badge:
+                    self.assertIn(text, rendered)
+                else:
+                    self.assertNotIn(text, rendered)
+
+        check_pdf(self.sent_pdf)
+
+        def check_presentations(today, badge=None, css=None):
+            with patch('billing.local_today', return_value=today.isoformat()):
+                page = self.client.get(path)
+                self.assertEqual(page.status_code, 200)
+                self.assertIn('Due ' + due_text, page.text)
+                badges = re.findall(r'<span class="status ([^"]+)">([^<]+)</span>', page.text)
+                self.assertEqual(badges, [(css, badge)] if badge else [])
+                version = self.get(doc['id'])['version']
+                for response in (
+                    self.client.get(path + '/pdf'),
+                    self.owner.get(endpoints + '/pdf'),
+                    self.owner.get(endpoints + f'/email-attachment?version={version}'),
+                ):
+                    self.assertEqual(response.status_code, 200)
+                    check_pdf(response.data, badge)
+
+        check_presentations(invoice_date)
+        check_presentations(due)
+        payment = test_billing.BillingTest.pay(self, self.get(doc['id']), '10.00')
+        self.assertEqual(payment.status_code, 200, payment.json)
+        check_presentations(due)
+        check_presentations(due + timedelta(days=1), 'OVERDUE', 'due-status')
+        payment = test_billing.BillingTest.pay(self, self.get(doc['id']), '100.00')
+        self.assertEqual(payment.status_code, 200, payment.json)
+        check_presentations(due + timedelta(days=1), 'PAID IN FULL', 'accepted')
+
+    def test_email_link_with_signature(self):
         outgoing=EmailMessage();url='https://expenses.example.test/document/'+'a'*43
         add_message_content(outgoing,'Hello\n\nTotal due: AU $110.00\nView invoice:\n'+url,'<strong>Example business</strong>')
         content=outgoing.get_body(preferencelist=('html',)).get_content()

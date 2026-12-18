@@ -1,3 +1,11 @@
+# 1.0.7-beta.20
+
+- Saving an invoice draft keeps its PDF preview open. Review the persisted draft and use Issue without email from the same view.
+- Newly issued invoices show no red DUE badge. Overdue and Paid in Full badges remain, as do due dates and reminders.
+- Copied and recurring invoice drafts flag payment instructions that differ from current defaults without rewriting saved instructions or issued documents.
+- Annual handover revisions can flag equipment receipt and confirmed annual-record changes separately from deduction totals. Existing evidence sharing is unchanged.
+- No new database migration over beta.19. The stable 1.0.6 migration regression uses a disposable populated SQLite database.
+
 # 1.0.7-beta.19
 
 Receipt and document readers now accept encrypted PDFs that open without a password and allow content copying. Separate messages explain opening passwords and copying restrictions. Original PDFs are preserved.
@@ -10,7 +18,7 @@ Rounded invoice payment badges, grey headings and opt-in owner-private online do
 
 Prerelease changes, newest first. Entries describe the version at the time; use the [stable changelog](CHANGELOG.md) and [release channels](releases.md) for current stable information.
 
-The beta.1–beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.md).
+The 1.0.6-beta.1–1.0.6-beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.md).
 
 ## 1.0.7-beta.17 — Vehicles and drive review (2026-12-08)
 
