@@ -1,4 +1,4 @@
-"""Version the recorded financial-year figures delivered to an adviser."""
+"""Version recorded financial-year figures and equipment evidence."""
 import json
 from flask import jsonify, request
 from workflow_core import body, checked, digest, fiscal, preview, write_access
@@ -27,6 +27,23 @@ def records(year,start,end):
     }
     return {name:{str(r.get('id',r.get('expense_id'))):dict(label=r.get('merchant',r.get('employer',r.get('title',''))),stamp=digest(r))
                   for r in entries} for name,entries in registers.items()}
+
+
+def equipment_records(year,start,end):
+    """Use effective receipt identity and confirmed annual records, not asset versions."""
+    from app import one, record_user_id
+    from adviser import equipment_for_year, fields
+    receipts, annual = {}, {}
+    for asset in equipment_for_year(year,start,end):
+        ident, label = str(asset['id']), asset['name']
+        receipt = asset['receipt_id']  # Direct or purchase-linked, as in adviser export.
+        if receipt and one('SELECT 1 FROM receipts WHERE id=? AND user_id=?',(receipt,record_user_id())):
+            receipts[ident] = dict(label=label,stamp=digest(receipt))
+        record = next((r for r in asset['history'] if r['year']==year and r['confirmed']),None)
+        if record:
+            annual[ident] = dict(label=label,stamp=digest(fields(record,
+                'amount_cents claimable_cents work_percent business_percent notes')))
+    return dict(receipts=receipts,annual_records=annual)
 
 
 def record_changes(old,current):
@@ -59,9 +76,15 @@ def state(year):
     changes = [dict(key=k,before=saved.get(k,0),after=value) for k,value in current.items()
                if value!=saved.get(k,0)] if history else []
     updated=record_changes(last.get('records',{}),source_records) if history and 'records' in last else []
-    snapshot=dict(amounts=current,records=source_records)
+    evidence=equipment_records(year,start,end)
+    evidence_changes=record_changes(last['equipment_evidence'],evidence) if 'equipment_evidence' in last else []
+    # Legacy revisions cannot establish what was attached then. Establish a new
+    # baseline explicitly without rewriting old revisions or calling all assets new.
+    evidence_baseline_pending=bool(history and 'equipment_evidence' not in last and any(evidence.values()))
+    snapshot=dict(amounts=current,records=source_records,equipment_evidence=evidence)
     return dict(year=year,revision=history[0]['revision'] if history else 0,current=current,
-                history=history,changes=changes,record_changes=updated), snapshot
+                history=history,changes=changes,record_changes=updated,equipment_evidence_changes=evidence_changes,
+                equipment_evidence_baseline_pending=evidence_baseline_pending), snapshot
 
 
 def register(app,auth):
@@ -78,15 +101,20 @@ def register(app,auth):
         d=body()
         note=textval(d.get('note'),500)
         if not note:
-            fail('Record who reviewed the figures or why the handover is being revised.')
+            fail('Record who reviewed the handover or why it is being revised.')
         db().execute('BEGIN IMMEDIATE')
         value,snapshot=state(year)
         checked(d.get('token'),'annual handover',[value,snapshot])
-        if value['revision'] and not (value['changes'] or value['record_changes']):
-            fail('The recorded figures match the saved handover.',409)
+        if value['revision'] and not (value['changes'] or value['record_changes'] or
+                value['equipment_evidence_changes'] or value['equipment_evidence_baseline_pending']):
+            fail('The records match the saved handover.',409)
         revision=value['revision']+1
         db().execute('INSERT INTO handover_revisions(year,revision,user_id,note,figures) VALUES (?,?,?,?,?)',
                      (year,revision,record_user_id(),note,json.dumps(snapshot,sort_keys=True)))
-        audit('annual handover figures confirmed',f'{year}:{revision}')
+        action='annual handover figures confirmed'
+        if not (value['changes'] or value['record_changes']) and value['revision']:
+            action=('annual handover equipment evidence revised' if value['equipment_evidence_changes']
+                    else 'annual handover equipment baseline saved')
+        audit(action,f'{year}:{revision}')
         db().commit()
         return jsonify(revision=revision)

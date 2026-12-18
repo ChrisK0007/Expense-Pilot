@@ -1,4 +1,10 @@
 {
+  "1.0.7-beta.20": [
+    "Saving an invoice draft keeps its PDF preview open. Review the persisted draft and use Issue without email from the same view.",
+    "Newly issued invoices show no red DUE badge. Overdue and Paid in Full badges remain, as do due dates and reminders.",
+    "Copied and recurring invoice drafts flag payment instructions that differ from current defaults without rewriting saved instructions or issued documents.",
+    "Annual handover revisions can flag equipment receipt and confirmed annual-record changes separately from deduction totals. Existing evidence sharing is unchanged."
+  ],
   "1.0.7-beta.19": [
     "Receipt and document readers now accept encrypted PDFs that open without a password and allow content copying. Separate messages explain opening passwords and copying restrictions. Original PDFs are preserved."
   ],

@@ -139,18 +139,24 @@ const ExpenseReview=(()=>{
     business_income_cents:'Recorded business income',business_deductions_cents:'Business deductions in forecast',
     work_deductions_cents:'Employment deductions in forecast',overnight_work_cents:'Recorded employment overnights',
     overnight_business_cents:'Recorded business overnights',work_allocations_cents:'Reviewed employment allocations',business_allocations_cents:'Reviewed business allocations'};
-  const changed=d.changes.length||d.record_changes.length;
-  root.innerHTML=`<h2>Annual handover</h2><p>Download your financial-year registers, outstanding review items and original evidence.</p>
+  const evidence=d.equipment_evidence_changes||[], baseline=d.equipment_evidence_baseline_pending;
+  const changed=d.changes.length||d.record_changes.length||evidence.length;
+  const status=d.changes.length||d.record_changes.length?'Records have changed':
+    evidence.length?'Equipment evidence updated; recorded amounts unchanged':
+    baseline?'Equipment evidence baseline not yet saved':'Records match';
+  root.innerHTML=`<h2>Annual handover</h2><p>Download your financial-year registers, outstanding review items and original evidence. Revisions track changes and notes; they do not store copies of the export.</p>
    <div class="actions"><a class="button-link secondary" href="/api/${path}">Download annual handover</a></div>
-   <h3>Reviewed figures</h3><p>${d.revision?`Revision ${d.revision} · ${changed?'Records have changed':'Records match'}`:'Save the figures reviewed by your tax agent.'}</p>
+   <h3>Handover review</h3><p>${d.revision?`Revision ${d.revision} · ${status}`:'Save the figures reviewed by your tax agent.'}</p>
    ${d.changes.length?table(['Amount','Last reviewed','Current'],d.changes.map(c=>[esc(labels[c.key]||c.key),money(c.before),money(c.after)])):
     table(['Recorded amount','Current'],Object.entries(d.current).map(([key,v])=>[esc(labels[key]||key),money(v)]))}
    ${d.record_changes.length?`<h3>Changed records</h3>${table(['Register','Record','Change'],d.record_changes.map(c=>[esc(c.register.replaceAll('_',' ')),esc(c.label||'#'+c.id),esc(c.change)]))}`:''}
-   ${bookkeeper()&&(!d.revision||changed)?`<form id="handover-review-form">${field('Reviewed by or reason for revision','note','text','','required maxlength="500"')}<button type="submit">${d.revision?'Save revised figures':'Finalise reviewed figures'}</button></form>`:''}
+   ${evidence.length?`<h3>Equipment evidence updated</h3>${table(['Evidence','Equipment','Change'],evidence.map(c=>[c.register==='receipts'?'Receipt':'Reviewed annual record',esc(c.label||'#'+c.id),esc(c.change)]))}`:''}
+   ${baseline?'<p>Earlier revisions did not track equipment evidence. Save the current evidence as the baseline for future comparisons.</p>':''}
+   ${bookkeeper()&&(!d.revision||changed||baseline)?`<form id="handover-review-form">${field('Reviewed by or reason for revision','note','text','','required maxlength="500"')}<button type="submit">${!d.revision?'Finalise reviewed figures':baseline&&!changed?'Save evidence baseline':'Save handover revision'}</button></form>`:''}
    ${d.history.length?`<h3>Revision history</h3>${table(['Revision','Saved','Review note'],d.history.map(r=>[r.revision,esc(r.created_at),esc(r.note)]))}`:''}`;
   if($('#handover-review-form'))formHandler('#handover-review-form',async p=>{
    await api(path+'/review',{note:p.note,token:d.token});
-   await handover(root,y);toast('Reviewed figures saved.');
+   await handover(root,y);toast('Handover revision saved.');
   });
  }
  return {recurring,transfers,markBillable,handover};

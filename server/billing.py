@@ -172,6 +172,13 @@ def secret_box():
     return Fernet(base64.urlsafe_b64encode(material))
 
 
+def payment_details_differ(saved, default):
+    """Compare instructions for a private review hint without modifying snapshots."""
+    def comparable(value):
+        return str(value or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    return comparable(saved) != comparable(default)
+
+
 def revision(doc, payload):
     if integer(payload.get('version', -1), 'document version', -1, 1000000000) != doc['version']:
         fail('This document changed in another tab. Reload it before continuing.', 409)
@@ -707,7 +714,13 @@ def invoice_time():
 @reader
 def schedules():
     if request.method == 'GET':
-        return jsonify(rows('SELECT s.*,c.name AS client_name FROM billing_schedules s JOIN billing_clients c ON c.id=s.client_id ORDER BY s.active DESC,s.next_date'))
+        schedules = rows('SELECT s.*,c.name AS client_name FROM billing_schedules s JOIN billing_clients c ON c.id=s.client_id ORDER BY s.active DESC,s.next_date')
+        default = document_defaults()['invoice_payment_details']
+        for schedule in schedules:
+            template = json.loads(schedule['template'])
+            schedule['payment_details_differ_from_default'] = (
+                'payment_details' in template and payment_details_differ(template['payment_details'], default))
+        return jsonify(schedules)
     payload = body()
     doc = document(integer(payload.get('document_id'), 'invoice ID', 1, 1000000000))
     if doc['kind'] != 'invoice' or doc['state'] == 'void':

@@ -51,6 +51,10 @@ def document_detail(did):
     from billing import audit, body, can_write, db, document, fail, g, json, jsonify, one, request, revision, rows, validate_document
     if request.method == 'GET':
         doc = document(did)
+        if doc['kind'] == 'invoice' and doc['state'] == 'draft':
+            from billing import document_defaults, payment_details_differ
+            doc['payment_details_differ_from_default'] = payment_details_differ(
+                doc['payment_details'], document_defaults()['invoice_payment_details'])
         from quote_acceptance import details
         doc['online_acceptance'] = details(doc)
         from document_views import details as view_details
@@ -244,6 +248,17 @@ def sharing(did):
     audit('document sharing updated', did)
     db().commit()
     return jsonify(ok=True)
+
+
+@bp.get('/documents/<int:did>/pdf-preview')
+@reader
+@bounded_preview
+def saved_pdf_preview(did):
+    from billing import document, pdf_document, request, revision
+    from billing_workspace import pdf_preview_image
+    doc = document(did)
+    revision(doc, {'version': request.args.get('version', type=int)})
+    return pdf_preview_image(pdf_document(doc), include_pdf=False)
 
 
 @bp.get('/documents/<int:did>/pdf')

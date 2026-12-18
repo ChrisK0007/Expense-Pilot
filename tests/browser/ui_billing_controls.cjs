@@ -13,8 +13,26 @@ async function main(){
   const session=await (await page.request.get(url+'/api/session')).json(),headers={'X-CSRF-Token':session.csrf};
   const clients=await (await page.request.get(url+'/api/billing/clients')).json(),client=clients.find(c=>!c.archived&&c.email);assert.ok(client);
   const services=await (await page.request.get(url+'/api/billing/services')).json(),service=services.find(s=>s.description==='Custom billing flight test');
-  await navigate(page,'invoices');await page.getByRole('button',{name:'New invoice',exact:false}).click();assert.equal(await page.getByLabel('Client',{exact:true}).inputValue(),'');await page.getByLabel('Client',{exact:true}).selectOption(String(client.id));await page.getByLabel('Invoice number (optional)',{exact:true}).fill('BETA-CONTROL-42');await page.getByLabel('Add a saved service',{exact:true}).selectOption(String(service.id));await page.getByRole('button',{name:'Remove line',exact:true}).first().click();assert.equal(await page.getByLabel('Unit price',{exact:true}).inputValue(),'275.00');await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByRole('button',{name:'Issue without email',exact:true}).waitFor();
-  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Issue without email',exact:true}).click();await page.getByRole('button',{name:'Send reminder',exact:true}).waitFor();await page.getByRole('button',{name:'Edit',exact:true}).click();await page.getByLabel('Invoice number',{exact:true}).fill('BETA-CONTROL-43');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'INV-BETA-CONTROL-43',exact:true}).waitFor();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reissue invoice',exact:true}).click();await page.getByRole('button',{name:'Send reminder',exact:true}).waitFor();
+  await navigate(page,'invoices');await page.getByRole('button',{name:'New invoice',exact:false}).click();assert.equal(await page.getByLabel('Client',{exact:true}).inputValue(),'');await page.getByLabel('Client',{exact:true}).selectOption(String(client.id));await page.getByLabel('Invoice number (optional)',{exact:true}).fill('BETA-CONTROL-42');await page.getByLabel('Add a saved service',{exact:true}).selectOption(String(service.id));await page.getByRole('button',{name:'Remove line',exact:true}).first().click();assert.equal(await page.getByLabel('Unit price',{exact:true}).inputValue(),'275.00');await page.locator('#editor-preview-content img').waitFor();
+  const originalPageCount=page.context().pages().length;
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  const savedPreview=page.getByRole('img',{name:'Saved invoice PDF preview, first page'});
+  await savedPreview.waitFor();
+  const draft=(await (await page.request.get(url+'/api/billing/documents')).json()).find(d=>d.number==='INV-BETA-CONTROL-42');
+  assert.equal(draft?.state,'draft');
+  assert.equal((await page.request.get(url+`/api/billing/documents/${draft.id}/pdf-preview?version=${draft.version+1}`)).status(),409);
+  await page.locator('#modal').getByRole('button',{name:'Edit',exact:true}).click();
+  await page.getByLabel('Reference / purchase order',{exact:true}).fill('Edited draft from preview');
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await savedPreview.waitFor();
+  const editedDocs=await (await page.request.get(url+'/api/billing/documents')).json();
+  assert.deepEqual(editedDocs.filter(d=>d.number==='INV-BETA-CONTROL-42').map(d=>[d.id,d.state,d.reference]),[[draft.id,'draft','Edited draft from preview']]);
+  assert.equal(page.context().pages().length,originalPageCount);
+  page.once('dialog',d=>d.accept());await page.locator('#modal').getByRole('button',{name:'Issue without email',exact:true}).click();await page.getByRole('button',{name:'Send reminder',exact:true}).waitFor();await savedPreview.waitFor();
+  assert.equal(page.context().pages().length,originalPageCount);
+  const issued=await (await page.request.get(url+`/api/billing/documents/${draft.id}`)).json();
+  assert.equal(issued.state,'issued');assert.deepEqual(issued.emails,[]);
+  await page.getByRole('button',{name:'Edit',exact:true}).click();await page.getByLabel('Invoice number',{exact:true}).fill('BETA-CONTROL-43');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'INV-BETA-CONTROL-43',exact:true}).waitFor();page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Reissue invoice',exact:true}).click();await page.getByRole('button',{name:'Send reminder',exact:true}).waitFor();
   await page.getByRole('button',{name:'Reminder options',exact:true}).click();await page.locator('#invoice-custom-schedule').check();await page.locator('#ir-before-enabled').uncheck();await page.locator('#ir-on-due').uncheck();await page.locator('#ir-after-enabled').check();
   while(await page.locator('#ir-overdue-days input').count()>1)await page.locator('#ir-overdue-days button').last().click();await page.locator('#ir-overdue-days input').fill('5');
   for(const [key,title] of [['reminder_overdue','Overdue email'],['reminder_manual','Manual reminder email']]){
