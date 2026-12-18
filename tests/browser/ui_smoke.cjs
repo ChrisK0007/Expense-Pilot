@@ -274,6 +274,7 @@ async function main() {
     await page.getByRole('button',{name:'Add meal',exact:false}).click();
     assert.equal(await page.locator('#expense-form').getByLabel('Workspace',{exact:true}).count(),0);
     await page.getByLabel('Merchant / payee').fill('Overnight dinner');
+    await page.locator('#expense-form').getByLabel('Date',{exact:true}).fill('08/10/2026');
     await page.getByLabel('Amount paid (AUD)').fill('35');
     await page.getByLabel('Meal type',{exact:true}).selectOption('Dinner');
     await page.getByRole('button',{name:'Save expense',exact:true}).click();
