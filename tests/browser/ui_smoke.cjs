@@ -304,6 +304,8 @@ async function main() {
     assert.equal(await page.locator('.trip').count(),0);
     await page.getByLabel('Filter meal type').selectOption('Dinner');
     await page.getByLabel('From date',{exact:true}).fill('08/10/2026');await page.getByLabel('From date',{exact:true}).blur();
+    assert.equal(await page.locator('#trip-results tbody tr').count(),1);
+    await page.getByLabel('From date',{exact:true}).fill('09/10/2026');await page.getByLabel('From date',{exact:true}).blur();
     assert.equal(await page.locator('#trip-results tbody tr').count(),0);
     await page.getByRole('button',{name:'Clear filters',exact:true}).click();
     await page.getByLabel('Search trips & meals').fill('flight duties');
