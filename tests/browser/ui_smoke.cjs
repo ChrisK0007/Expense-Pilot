@@ -274,6 +274,7 @@ async function main() {
     await page.getByRole('button',{name:'Add meal',exact:false}).click();
     assert.equal(await page.locator('#expense-form').getByLabel('Workspace',{exact:true}).count(),0);
     await page.getByLabel('Merchant / payee').fill('Overnight dinner');
+    await page.locator('#expense-form').getByLabel('Date',{exact:true}).fill('08/10/2026');
     await page.getByLabel('Amount paid (AUD)').fill('35');
     await page.getByLabel('Meal type',{exact:true}).selectOption('Dinner');
     await page.getByRole('button',{name:'Save expense',exact:true}).click();
@@ -282,9 +283,17 @@ async function main() {
     await page.getByRole('button',{name:'Spending & allowances',exact:true}).click();
     await page.getByLabel('Annual salary excluding allowances (AUD)').fill('100000');
     await page.getByLabel('2026-10-08 Dinner',{exact:true}).check();
+    await page.getByLabel('2026-10-08 Breakfast provided by employer',{exact:true}).check();
+    await page.getByLabel('Allowance received (AUD)',{exact:true}).fill('80');
     await page.getByRole('button',{name:'Save trip review',exact:true}).click();
     await page.getByText('ATO amount for selected meals/days:',{exact:false}).waitFor();
     assert.match(await page.locator('#modal').innerText(),/69\.00/);
+    await page.getByLabel('Travel day',{exact:true}).selectOption('2026-10-08');
+    const claim=page.locator('.overnight-claim-table');
+    assert.match(await claim.innerText(),/Provided by employer/);
+    assert.match(await claim.innerText(),/35\.00/);
+    assert.match(await claim.innerText(),/69\.00/);
+    assert.match(await page.locator('.overnight-review-metrics').innerText(),/80\.00/);
     await page.screenshot({path:output+'/overnight-comparison.png',fullPage:true});
     await page.keyboard.press('Escape');
 
@@ -295,6 +304,8 @@ async function main() {
     assert.equal(await page.locator('.trip').count(),0);
     await page.getByLabel('Filter meal type').selectOption('Dinner');
     await page.getByLabel('From date',{exact:true}).fill('08/10/2026');await page.getByLabel('From date',{exact:true}).blur();
+    assert.equal(await page.locator('#trip-results tbody tr').count(),1);
+    await page.getByLabel('From date',{exact:true}).fill('09/10/2026');await page.getByLabel('From date',{exact:true}).blur();
     assert.equal(await page.locator('#trip-results tbody tr').count(),0);
     await page.getByRole('button',{name:'Clear filters',exact:true}).click();
     await page.getByLabel('Search trips & meals').fill('flight duties');

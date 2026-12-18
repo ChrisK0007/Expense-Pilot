@@ -1,3 +1,9 @@
+# 1.0.7-beta.21
+
+- Review overnight trips day by day with out-of-pocket spending, travel allowances and ATO reasonable amounts shown separately.
+- Record allowance coverage, employer-provided meals, and reimbursements without counting them as deductible spending.
+- Review evidence requirements against the applicable ATO benchmark. The benchmark does not raise or cap the amount actually spent.
+
 # 1.0.7-beta.20
 
 - Saving an invoice draft keeps its PDF preview open. Review the persisted draft and use Issue without email from the same view.
