@@ -54,6 +54,23 @@ def claim_review(trip, expenses, rows, overseas_days, settings, partial_days):
         grouped[e['date'],kind].append(e)
         by_date[e['date']].setdefault(kind, dict(benchmark=reference.get((e['date'],kind)), covered=False, provided=False, partial=False))
 
+    def claimable(costs):
+        return sum(allocations(e)[0 if employment else 1] for e in costs
+                   if not e['reimbursed'] and e['status'] == 'ready')
+
+    def exceeds_selected(day, kind):
+        context = by_date[day][kind]
+        return (context['covered'] and context['benchmark'] is not None
+                and claimable(grouped[day,kind]) > context['benchmark'])
+
+    exceeds_benchmark = any(exceeds_selected(day,kind) for day,kinds in by_date.items() for kind in kinds)
+    # The domestic meal exception is meal-by-meal. If taking the full actual
+    # cost above any covered meal benchmark, require evidence for all claimed meals.
+    full_meal_evidence = (employment and settings.get('destination_class') in
+                          ('domestic','capital','country','high_cost')
+                          and any(kind in MEALS and exceeds_selected(day,kind)
+                                  for day,kinds in by_date.items() for kind in kinds))
+
     result = []
     supported = 0
     needs_review = False
@@ -69,11 +86,12 @@ def claim_review(trip, expenses, rows, overseas_days, settings, partial_days):
             personal_ledger = [e for e in costs if not e['reimbursed']]
             paid = sum(e['amount_cents'] for e in personal_ledger)
             all_paid = sum(e['amount_cents'] for e in costs)
-            actual = sum(allocations(e)[0 if employment else 1] for e in personal_ledger if e['status']=='ready')
+            actual = claimable(costs)
             pending = any(e['status']!='ready' for e in personal_ledger)
             missing = any(e['amount_cents'] > 0 and not e.get('receipt_id') for e in personal_ledger)
             benchmark = context['benchmark']
-            above = benchmark is not None and paid > benchmark
+            above = benchmark is not None and actual > benchmark
+            full_meal = full_meal_evidence and kind in MEALS and actual > 0
             supported_here = False
             if not costs:
                 status = 'provided' if context['provided'] else 'no_cost'
@@ -92,6 +110,9 @@ def claim_review(trip, expenses, rows, overseas_days, settings, partial_days):
             elif above:
                 status = 'above_evidence_needed' if missing else 'above_evidence_on_file'
                 supported_here = not missing
+            elif full_meal:
+                status = 'full_meal_evidence_needed' if missing else 'full_meal_evidence_on_file'
+                supported_here = not missing
             elif not missing:
                 status = 'evidence_on_file'
                 supported_here = True
@@ -99,7 +120,7 @@ def claim_review(trip, expenses, rows, overseas_days, settings, partial_days):
                 status = 'partial_day_review'
             elif not verified_allowance:
                 status = 'allowance_review' if employment and (context['covered'] or kind in (*MEALS,'Meals','Incidentals')) else 'evidence_needed'
-            elif context['covered'] and benchmark is not None and 0 < paid <= benchmark:
+            elif context['covered'] and benchmark is not None and 0 < actual <= benchmark:
                 status = 'within_benchmark'
                 supported_here = True
             else:
@@ -111,11 +132,12 @@ def claim_review(trip, expenses, rows, overseas_days, settings, partial_days):
                 needs_review = day_pending = True
             output.append(dict(kind=kind, paid_cents=paid, reimbursed_cents=all_paid-paid,
                                actual_allocation_cents=actual, benchmark_cents=benchmark,
-                               status=status, evidence_required=bool(above or (is_overseas and kind=='Accommodation'))))
+                               status=status, evidence_required=bool(above or full_meal or (is_overseas and kind=='Accommodation'))))
         if output:
             employer_meals=[m for m in MEALS if selections.get(day, {}).get('provided', {}).get(m)]
             result.append(dict(date=day, rows=output, employer_meals=employer_meals, paid_cents=sum(r['paid_cents'] for r in output),
                                actual_allocation_cents=sum(r['actual_allocation_cents'] for r in output),
                                estimate_cents=None if day_pending else day_supported))
     return dict(days=result, estimate_cents=None if needs_review else supported,
-                needs_review=needs_review)
+                needs_review=needs_review, exceeds_selected_benchmark=exceeds_benchmark,
+                full_meal_evidence_required=full_meal_evidence)

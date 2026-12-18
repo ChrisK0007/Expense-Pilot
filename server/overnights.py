@@ -226,6 +226,7 @@ def comparison(trip, expenses):
     recorded=sum(allocations(e)[0 if trip['scope']=='work' else 1] for e in claim_records(trip,expenses))
     current=approved(trip,expenses,settings)
     years={year_for(d) for d in days(trip['start'],trip['end'])}
+    review = claim_review(trip, expenses, result, daily, settings, partial_days)
     return dict(trip_id=trip['id'], version=trip['comparison_version'], settings=settings, rows=result,
                 actual_cents=actual, reimbursed_cents=reimbursed, allowance_cents=trip['allowance_cents'],
                 allowance_less_spending_cents=trip['allowance_cents']-actual+reimbursed,
@@ -234,11 +235,12 @@ def comparison(trip, expenses):
                 over_benchmark_cents=None if reasonable is None else comparable-reasonable,
                 destinations=options(years), overseas_days=daily, partial_days=partial_days, claim_cents=recorded, claim_current=current,
                 claim_stale=bool(settings.get('claim_stamp')) and not current,
-                claim_review=claim_review(trip, expenses, result, daily, settings, partial_days),
+                claim_review=review,
                 unclassified_cents=sum(e['amount_cents'] for e in expenses if not e['meal']),
                 missing_years=sorted(set(missing)), sources=sorted(sources), notice=NOTICE,
                 allowance_exception_may_apply=trip['scope']=='work' and trip['start']<trip['end'] and trip['allowance_cents']>0
                 and reasonable is not None and reasonable>0 and 0<comparable<=reasonable
+                and not review['exceeds_selected_benchmark']
                 and settings.get('allowance_received', False) and settings.get('allowance_declared', False))
 
 

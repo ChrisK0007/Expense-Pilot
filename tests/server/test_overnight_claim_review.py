@@ -46,6 +46,30 @@ class ClaimReviewTest(unittest.TestCase):
         self.assertEqual(rows['Dinner']['actual_allocation_cents'],9500)
         self.assertEqual(rows['Dinner']['status'],'above_evidence_needed')
 
+    def test_domestic_lunch_headroom_does_not_offset_dinner(self):
+        trip = dict(scope='work',user_id=1,allowance_cents=12000)
+        cfg = dict(destination_class='domestic',allowance_received=True,allowance_declared=True)
+        dinner = dict(user_id=1,date=self.day,scope='work',percent=100,status='ready',
+                      reimbursed=False,receipt_id='example-dinner',meal='Dinner',amount_cents=9500)
+        lunch = dict(dinner,meal='Lunch',amount_cents=2000,receipt_id=None)
+        thresholds = [dict(date=self.day,meal=meal,selected=True,reasonable_cents=limit)
+                      for meal,limit in [('Lunch',5535),('Dinner',7765)]]
+        for receipt in [None,'example-lunch']:
+            core = claim_review(trip,[dinner,dict(lunch,receipt_id=receipt)],thresholds,[],cfg,[])
+            self.assertTrue(core['exceeds_selected_benchmark'])
+            self.assertTrue(core['full_meal_evidence_required'])
+            day = core['days'][0]
+            self.assertEqual(day['actual_allocation_cents'],11500)
+            self.assertEqual([r['evidence_required'] for r in day['rows']],[True,True])
+            self.assertEqual(core['estimate_cents'],11500 if receipt else None)
+            self.assertEqual(day['rows'][0]['status'],'full_meal_evidence_on_file' if receipt else 'full_meal_evidence_needed')
+
+    def test_use_work_allocation_when_comparing_to_a_threshold(self):
+        result, rows = self.setup_review([dict(amount_cents=9500,percent=50)])
+        self.assertEqual(rows['Dinner']['paid_cents'],9500)
+        self.assertEqual(result['estimate_cents'],4750)
+        self.assertFalse(result['exceeds_selected_benchmark'])
+
     def test_unselected_rate_reference_is_not_an_exception(self):
         result, rows = self.setup_review([{}], selected=False)
         self.assertEqual(rows['Dinner']['benchmark_cents'],7765)

@@ -24,10 +24,11 @@ const Overnights=(()=>{
   provided_conflict:'Check payer and logged cost',unreviewed:'Review logged expense',no_deduction:'No deductible allocation',
   overseas_accommodation_evidence:'Written evidence needed',evidence_on_file:'Attachment on file · verify',
   above_evidence_needed:'Above benchmark · evidence required',above_evidence_on_file:'Above benchmark · verify full evidence',
+  full_meal_evidence_needed:'Full meal claim · evidence required',full_meal_evidence_on_file:'Full meal claim · verify evidence',
   partial_day_review:'Partial day · review',allowance_review:'Check allowance or keep evidence',
   within_benchmark:'Within reasonable amount',evidence_needed:'Evidence required'
  };
- const needsReview=new Set(['provided_conflict','unreviewed','overseas_accommodation_evidence','above_evidence_needed','partial_day_review','allowance_review','evidence_needed']);
+ const needsReview=new Set(['provided_conflict','unreviewed','overseas_accommodation_evidence','above_evidence_needed','full_meal_evidence_needed','partial_day_review','allowance_review','evidence_needed']);
  const reviewTable=day=>day?`
   <div class="table-wrap"><table class="overnight-claim-table"><thead><tr><th scope="col">Expense</th><th scope="col">You paid</th><th scope="col">ATO reasonable</th><th scope="col">Claim check</th></tr></thead>
   <tbody>${day.rows.map(r=>`<tr><th scope="row">${esc(r.kind)}</th><td><strong>${money(r.paid_cents)}</strong>${r.reimbursed_cents?'<small>'+money(r.reimbursed_cents)+' reimbursed</small>':''}</td>
@@ -75,6 +76,7 @@ const Overnights=(()=>{
     <div class="overnight-review-title"><h3>Overnight costs</h3>${days.length>1?select('Travel day','overnight-review-day',days.map(date=>[date,dateAU(date)]),selectedDay):''}</div>
     <div id="overnight-review-rows">${reviewTable(group)}</div>
     ${c.reasonable_cents===null?'<p class="footnote">Choose a destination and salary band, then select the covered meals and days to see the ATO figures.</p>':`<p class="footnote">ATO amount for selected meals/days: <strong>${money(c.reasonable_cents)}</strong> · ${esc(c.sources.join(' · '))}</p>`}
+    ${review.full_meal_evidence_required?'<p class="notice">One or more domestic meals exceed the ATO benchmark. Keep written evidence for all meals in the full claim; unused amounts for other meals do not offset it.</p>':''}
     <p class="footnote">Compare domestic meals individually, and overseas meals by day. ATO figures aren’t automatic deductions or caps. If you claim above them, keep evidence for the full claim, not just the difference. Overseas accommodation needs written evidence.</p>
     ${c.claim_stale?'<p class="notice">Trip records changed. Confirm the eligible costs again to include them in the forecast.</p>':''}
    </section>
