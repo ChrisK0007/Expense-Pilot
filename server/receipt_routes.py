@@ -5,6 +5,75 @@ import location_core
 @app.post('/api/receipts')
 @auth('owner','employee')
 def upload():
+    return _upload()
+
+
+@app.post('/api/receipts/share/grant')
+@auth('owner')
+def share_inbox_grant():
+    """Issue only from a signed-in, CSRF-checked native device session."""
+    from app import app, fail, g, hashlib, jsonify, session
+    import public_release
+    import security
+    from itsdangerous import URLSafeSerializer
+    if not session.get('device_name') or not isinstance(session.get('sid'), str):
+        fail('Sign in with Expense Pilot on your iPhone or iPad first.', 403)
+    instance = public_release.instance_id()
+    expires = int(security.clock()) + 24 * 3600
+    claims = dict(user_id=g.user['id'], version=g.user['version'], instance=instance, expires=expires,
+                  login=hashlib.sha256(session['sid'].encode()).hexdigest())
+    signer = URLSafeSerializer(app.secret_key, salt='expense-pilot-inbox-upload-v1', signer_kwargs={'digest_method': hashlib.sha256})
+    return jsonify(token=signer.dumps(claims), user_id=g.user['id'], instance_id=instance, expires_at=expires)
+
+
+def _share_user(claims):
+    from app import fail, one
+    import security
+    now = security.clock()
+    if claims['expires'] <= now:
+        fail('Open Expense Pilot and sign in before retrying the upload.', 401)
+    user = one("""SELECT u.id,u.role,u.permission FROM users u JOIN login_sessions s ON s.user_id=u.id
+        WHERE u.id=? AND u.version=? AND u.active=1 AND u.role='owner' AND u.must_change_password=0
+        AND s.token_hash=? AND s.kind='auth' AND s.expires>? AND s.user_version=u.version AND s.device_name!=''""",
+        (claims['user_id'], claims['version'], claims['login'], now))
+    if not user:
+        fail('Open Expense Pilot and sign in before retrying the upload.', 401)
+    return user
+
+
+@app.post('/api/receipts/share')
+def share_inbox_upload():
+    """Authenticate only this upload operation with the scoped capability."""
+    from app import app, fail, g, request
+    import hashlib
+    import mobile_uploads
+    import public_release
+    import request_limits
+    from itsdangerous import BadSignature, URLSafeSerializer
+    auth_header = request.headers.get('Authorization', '')
+    scheme, _, token = auth_header.partition(' ')
+    # No cookie/CSRF authentication on this exact endpoint. Do not mix
+    # the ambient browser identity and a Share extension credential.
+    if g.user or scheme != 'Bearer' or not token or len(token) > 1024 or not token.isascii():
+        fail('A Share Sheet upload grant is required.', 401)
+    signer = URLSafeSerializer(app.secret_key, salt='expense-pilot-inbox-upload-v1', signer_kwargs={'digest_method': hashlib.sha256})
+    try:
+        claims = signer.loads(token)
+    except BadSignature:
+        fail('A Share Sheet upload grant is required.', 401)
+    if claims['instance'] != public_release.instance_id():
+        fail('This upload grant is for a different server installation.', 401)
+    g.user = _share_user(claims)
+    limited = request_limits.check()  # The global guard already checked source quota.
+    if limited is not None: return limited
+    if (set(request.form) != {'client_ref'} or len(request.form.getlist('client_ref')) != 1
+            or set(request.files) != {'file'} or len(request.files.getlist('file')) != 1
+            or not mobile_uploads.reference(request.form.get('client_ref'))):
+        fail('Share exactly one receipt and its upload reference.')
+    return _upload(verify_access=lambda: _share_user(claims))
+
+
+def _upload(verify_access=None):
     from app import DATA, HTTPException, Path, audit, db, expense, fail, g, hashlib, inspect_pdf, io, jsonify, one, record_user_id, request, secrets, textval
     import income_documents
     kind=request.form.get('document_kind','expense')
@@ -40,15 +109,23 @@ def upload():
     fingerprint=hashlib.sha256(b).hexdigest()
     # Serialise duplicate detection across simultaneous phone / desktop uploads.
     db().execute('BEGIN IMMEDIATE')
+    if verify_access:
+        # Check again under the same write lock as recording the receipt.
+        verify_access()
     import mobile_uploads
+    def acknowledged(record_id, filename, duplicate):
+        if verify_access:
+            # The delegated writer only needs its own retry reference.
+            return jsonify(**mobile_uploads.ack(ref,ref))
+        return jsonify(**mobile_uploads.ack(record_id,ref),filename=filename,duplicate=duplicate)
     ref=mobile_uploads.reference(request.form.get('client_ref'))
     prior=mobile_uploads.previous(upload_uid,'receipt',ref,source_digest)
     if prior:
-        db().commit();return jsonify(**mobile_uploads.ack(prior['id'],ref),filename=prior['filename'],duplicate=True)
+        db().commit();return acknowledged(prior['id'],prior['filename'],True)
     duplicate=one('SELECT r.id,r.filename FROM receipts r JOIN receipt_details d ON d.receipt_id=r.id WHERE r.user_id=? AND d.fingerprint=?',(upload_uid,fingerprint))
     if duplicate:
         mobile_uploads.remember(upload_uid,'receipt',ref,source_digest,duplicate['id'])
-        db().commit();return jsonify(**mobile_uploads.ack(duplicate['id'],ref),filename=duplicate['filename'],duplicate=True)
+        db().commit();return acknowledged(duplicate['id'],duplicate['filename'],True)
     rid=secrets.token_hex(20);(DATA/'receipts'/rid).write_bytes(b)
     db().execute('INSERT INTO receipts VALUES (?,?,?,?)',(rid,upload_uid,name,mime))
     db().execute('INSERT INTO receipt_details(receipt_id,fingerprint) VALUES (?,?)',(rid,fingerprint))
@@ -56,7 +133,7 @@ def upload():
         import json
         db().execute('INSERT INTO receipt_drafts(receipt_id,data) VALUES (?,?)',(rid,json.dumps(dict(document_kind=kind))))
     mobile_uploads.remember(upload_uid,'receipt',ref,source_digest,rid)
-    audit('receipt uploaded',rid);db().commit();return jsonify(**mobile_uploads.ack(rid,ref),filename=name,duplicate=False)
+    audit('receipt uploaded',rid);db().commit();return acknowledged(rid,name,False)
 
 
 def receipt(rid):

@@ -1,11 +1,11 @@
-Current beta: **1.0.7-beta.21** — overnight spending, travel allowance and evidence review.
+Current beta: **1.0.7-beta.22** — direct iPhone Share Sheet upload to the Receipt Inbox.
 
 # Stable and beta releases
 
 | Channel | Git branch | Docker image | Current version |
 | --- | --- | --- | --- |
-| Stable | `main` | `ghcr.io/chrisk0007/expense-pilot:latest` | `1.0.6` |
-| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | `1.0.7-beta.21` |
+| Stable | `main` | `ghcr.io/chrisk0007/expense-pilot:latest` | `1.0.7` |
+| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | `1.0.7-beta.22` |
 
 The Docker server and web interface are released independently of the optional iPhone app, which remains in testing. See the [stable changelog](CHANGELOG.md) for shipped changes and [GitHub Releases](https://github.com/ChrisK0007/Expense-Pilot/releases) for stable release downloads.
 
@@ -17,7 +17,7 @@ Use the [stable setup guide](https://github.com/ChrisK0007/Expense-Pilot/blob/ma
 
 ## Run stable and beta separately
 
-For normal existing stable use, keep `ghcr.io/chrisk0007/expense-pilot:latest` (or pin `:1.0.6`). On Unraid use **Docker → Check for Updates → Update**, then refresh the browser and check the version in Settings. Preserve the `/data` mapping and deployment settings.
+For normal existing stable use, keep `ghcr.io/chrisk0007/expense-pilot:latest` (or pin `:1.0.7`). On Unraid use **Docker → Check for Updates → Update**, then refresh the browser and check the version in Settings. Preserve the `/data` mapping and deployment settings.
 
 For testing, use the beta image with a different container name, host port and data directory. For example, use container `expense-pilot-beta`, host port `8787` mapped to container `8788`, and `/mnt/user/appdata/expense-pilot-beta/data` mapped to `/data`. First-run tokens are optional. Keep test email/reminders disabled unless deliberately testing delivery to addresses you control.
 
@@ -37,7 +37,7 @@ Beta 1.0.7-beta.12 adds m038 for request quotas and email-verification proof. Ex
 
 Beta 1.0.7-beta.10 adds m036 for notification dismissals and m037 to expire previously converted quote links. Beta 1.0.7-beta.9 added m033 for fuel fill-ups, m034 for online quote acceptance and m035 for the invoice sequence. To roll back, restore the backup from before upgrading with its matching image.
 
-Stable 1.0.0 → 1.0.1 adds migration m008 for PocketSmith. Stable 1.0.2 adds migrations m009–m019 from the beta series; do not downgrade its database directly to stable 1.0.1. Stable 1.0.6 adds migrations m020–m028; moving from the historical 1.0.6-beta.19 to stable 1.0.6 adds none. Moving from stable 1.0.6 to the 1.0.7 beta series adds m029–m043; Beta.21 adds no database migrations. Back up appdata before upgrading and restore the pre-upgrade backup if reverting to stable 1.0.6. Existing tax agents must be assigned shared years after upgrading from stable 1.0.5. Check [backup architecture](architecture.md#backups) and the [full-backup guide](public-release.md#backup-and-restore).
+Stable 1.0.0 → 1.0.1 adds migration m008 for PocketSmith. Stable 1.0.2 adds migrations m009–m019 from the beta series; do not downgrade its database directly to stable 1.0.1. Stable 1.0.6 adds migrations m020–m028; moving from the historical 1.0.6-beta.19 to stable 1.0.6 adds none. Moving from stable 1.0.6 to the 1.0.7 beta series adds m029–m043; Stable 1.0.7 carries these migrations as well. Beta.22 adds no database migrations over stable 1.0.7 or beta.21. Back up appdata before upgrading and restore the pre-upgrade backup if reverting to stable 1.0.6. Existing tax agents must be assigned shared years after upgrading from stable 1.0.5. Check [backup architecture](architecture.md#backups) and the [full-backup guide](public-release.md#backup-and-restore).
 
 ## Development and promotion
 
@@ -70,7 +70,7 @@ To check anonymous pulls without using your saved Docker login, substitute the c
 
 ```bash
 ep_public_config=$(mktemp -d)
-docker --config "$ep_public_config" pull ghcr.io/chrisk0007/expense-pilot:1.0.6
+docker --config "$ep_public_config" pull ghcr.io/chrisk0007/expense-pilot:1.0.7
 docker --config "$ep_public_config" pull ghcr.io/chrisk0007/expense-pilot:latest
 rm -r "$ep_public_config"
 ```
