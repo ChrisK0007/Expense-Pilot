@@ -12,6 +12,7 @@ from test_app import AppTest
 class ShareInboxTest(unittest.TestCase):
     setUp = AppTest.setUp
     call = AppTest.call
+    login = AppTest.login
 
     def grant(self):
         phone = app.test_client()
