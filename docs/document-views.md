@@ -1,4 +1,4 @@
-# Optional online document views — beta.18
+# Optional online document views
 
 In the invoice/quote email composer, select **Notify me of the first interactive online view**. This is off by default. Existing PDF attachments, signatures and optional copies remain. The email includes a normal View invoice/quote link; it opens directly, without a notification interstitial. Quotes retain their separate explicit acceptance form. Receipt emails and scheduled reminders do not opt in automatically.
 
@@ -6,7 +6,7 @@ The owner sees a dismissible Document opened online event in Notifications. Bell
 
 The page must load, be visible and focused, then receive an ordinary pointer, touch or keyboard interaction before first-party JavaScript submits a short-lived signed proof. GET/HEAD, PDF downloads alone, explicit prefetch/prerender and signed-in workspace previews never record views. Repeat interactions are deduplicated atomically per newly emailed link. A passive reader or blocked JavaScript can be missed; advanced automation may qualify. A view does not prove a named person read, accepted or paid. An owner using the public link anonymously cannot be distinguished from another recipient. Use the normal authenticated PDF preview.
 
-Invoice links expire after 30 days and can be disabled from the invoice. A new opted-in email replaces the previous link. Sending without the option disables previous online-view alerts (and invoice view access). Editing an issued document revokes its view link. Voided/deleted/unissued invoices are unavailable. Quotes retain their existing acceptance validity and revocation rules, including accepted-quote access; disabling a quote view link also disables acceptance access. Resending starts a new first-view campaign.
+Invoice links expire after 30 days and can be disabled from the invoice. A new opted-in email replaces the previous link. Sending a manual invoice email or manual payment reminder with this option unchecked disables the old invoice link itself, not just its alerts. A scheduled reminder or a payment receipt does not revoke or extend the old link. A PDF already attached or downloaded is unaffected. Editing an issued document revokes its view link. Voided/deleted/unissued invoices are unavailable. Quotes retain their existing acceptance validity and revocation rules, including accepted-quote access; disabling a quote view link also disables acceptance access. Resending starts a new first-view campaign.
 
 Migration m043 creates billing_document_views with document foreign key, token hash, random campaign key, expiry, revocation flag and first-view timestamp. Existing billing rows, payments, acceptance records and sessions are unchanged; no historical views are inferred. Deleting a document cascades its view row. Back up before upgrading; older app versions cannot open a database with newer migrations.
 

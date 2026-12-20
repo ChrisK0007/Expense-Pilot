@@ -1,6 +1,6 @@
-# Review workflows (beta)
+# Review workflows
 
-Beta 1.0.6-beta.13 places actionable items in the **notification bell** at the top right. Choose **View all / change year** for the full Needs attention queue. Optional tools stay in their existing sections. There is no separate Review tools menu. The iPhone API remains version 1; no new iPhone build is required.
+Expense Pilot places actionable items in the **notification bell** at the top right. Choose **View all / change year** for the full Needs attention queue. Optional tools stay in their existing sections. There is no separate Review tools menu. The iPhone API remains version 1; no new iPhone build is required.
 
 | Section | Optional tools |
 | --- | --- |

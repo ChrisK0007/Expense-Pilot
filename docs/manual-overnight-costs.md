@@ -20,3 +20,8 @@ Open **Spending & allowances** from an overnight trip. The summary separates you
 The ATO reasonable amount is a substantiation threshold where the expense and allowance qualify. Spending less does not create a larger deduction; spending more does not cap the actual amount, but the full claim needs the required evidence. Unused domestic meal thresholds do not offset other meals. For example, if you spent A$20 on lunch against A$55.35 and A$95 on dinner against A$77.65, the full A$115 meal claim needs written evidence for both meals, even though A$115 is less than the two thresholds added together. Overseas meal comparisons use daily amounts, not domestic per-meal rates; a partial meal day needs review. Overseas accommodation does not use the reasonable-amount exception. An attachment on file is not a determination that the evidence is sufficient.
 
 The summary does not post a tax deduction, alter an expense or treat an allowance as tax-free. Only the existing explicit confirmation includes reviewed actual costs in the forecast. Check the relevant [ATO determination](https://www.ato.gov.au/law/view/document?docid=TXD%2FTD20264%2FNAT%2FATO%2F00001) and your employer evidence or tax adviser where needed.
+
+## Cases to review manually
+
+- A trip uses one destination country for its reference figures. For trips crossing countries, do not assume the displayed benchmark is correct for every day; check the applicable reference and retain the underlying expenses for review.
+- The reimbursement checkbox applies to the whole manual charge. If only part was repaid, keep the original payment and reimbursement evidence separately for review rather than marking the entire amount reimbursed or treating the repayment as an allowance.
