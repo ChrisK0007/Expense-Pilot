@@ -33,6 +33,7 @@ async function main() {
     assert.equal(await page.evaluate(()=>dateISO('29/02/2024')),'2024-02-29');
     assert.equal(await page.evaluate(()=>{try{dateISO('31/02/2026');return false;}catch{return true;}}),true);
     assert.equal(await page.evaluate(()=>{try{dateISO('10/31/2026');return false;}catch{return true;}}),true);
+    await page.getByRole('button',{name:'Finish later',exact:true}).click();
     // Save several receipts without creating expenses, close and return later.
     await page.getByRole('button',{name:'Capture documents',exact:false}).click();
     assert.equal(await page.locator('#auto-scan').isChecked(),false);
@@ -45,7 +46,11 @@ async function main() {
     await navigate(page,'receipts');
     await page.getByRole('button',{name:'Review & categorise',exact:false}).nth(1).waitFor();
     assert.equal(await page.getByRole('button',{name:'Review & categorise',exact:false}).count(),2);
-    await page.waitForFunction(()=>document.querySelectorAll('.receipt-thumbnail').length===2&&[...document.querySelectorAll('.receipt-thumbnail')].every(i=>i.complete&&i.naturalWidth>0));
+    for(const filename of ['receipt.pdf','second.pdf']){
+     await page.locator('.inbox-row').filter({hasText:filename}).getByRole('button',{name:/^Review & categorise/}).click();
+     await page.waitForFunction(()=>document.querySelector('#inbox-review .receipt-preview img')?.naturalWidth>0);
+     await page.locator('#close-modal').click();
+    }
     await page.screenshot({path:output+'/receipts-desktop.png',fullPage:true});
     await page.evaluate(()=>{S.ai_configured=true;});
     await navigate(page,'receipts');
@@ -59,9 +64,17 @@ async function main() {
       const response=await route.fetch(),records=await response.json();
       await route.fulfill({response,json:records.map(r=>r.id===reprocessedId&&scanAttempts>1?{...r,scan_status:'scanned',extraction:{merchant:'Reprocessed test merchant',date:'2026-10-08',amount:25.5,currency:'AUD',category:'Equipment'}}:r)});
     });
-    await page.locator('.reprocess-receipt').first().click();
+    let retryReceiptId='';
+    const reprocessFirst=async()=>{
+     if(!retryReceiptId)retryReceiptId=await page.locator('.inbox-row .review-receipt').first().getAttribute('data-rid');
+     const row=page.locator('.inbox-row').filter({has:page.locator('.review-receipt[data-rid="'+retryReceiptId+'"]')});
+     await row.locator('.reprocess-receipt:not([disabled])').waitFor({state:'attached'});
+     await row.getByRole('button',{name:/Document actions/}).click();
+     await page.locator('.action-popup:popover-open .reprocess-receipt[data-rid="'+retryReceiptId+'"]').click();
+    };
+    await reprocessFirst();
     await page.getByText('Reprocessing failed. Test AI temporarily unavailable',{exact:true}).waitFor();
-    await page.locator('.reprocess-receipt:not([disabled])').first().click();
+    await reprocessFirst();
     await page.getByLabel('Merchant / payee').waitFor();
     assert.equal(await page.getByLabel('Merchant / payee').inputValue(),'Reprocessed test merchant');
     assert.equal(await page.getByLabel('Receipt date').inputValue(),'08/10/2026');
@@ -74,15 +87,15 @@ async function main() {
     await page.getByRole('button',{name:'Review & categorise',exact:false}).first().click();
     await page.getByLabel('Receipt currency',{exact:true}).fill('USD');
     await page.getByLabel('Receipt currency',{exact:true}).press('Tab');
-    await page.getByRole('button',{name:'Save draft',exact:true}).click();
-    await page.getByText('Receipt draft saved.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Save changes',exact:true}).click();
+    await page.getByText('Inbox changes saved.',{exact:true}).waitFor();
     await page.reload();await navigate(page,'receipts');
     await page.getByRole('button',{name:'Review & categorise',exact:false}).first().click();
     assert.equal(await page.getByLabel('Receipt currency',{exact:true}).inputValue(),'USD');
-    // Currency hints must settle while typing, before a direct Save draft click.
+    // Currency hints must settle while typing, before a direct Save changes click.
     await page.getByLabel('Receipt currency',{exact:true}).fill('AUD');
-    await page.getByRole('button',{name:'Save draft',exact:true}).click();
-    await page.getByText('Receipt draft saved.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Save changes',exact:true}).click();
+    await page.getByText('Inbox changes saved.',{exact:true}).waitFor();
     await page.reload();await navigate(page,'receipts');
     await page.getByRole('button',{name:'Review & categorise',exact:false}).first().click();
     assert.equal(await page.getByLabel('Receipt currency',{exact:true}).inputValue(),'AUD','Edited currency survives reload');
@@ -91,6 +104,12 @@ async function main() {
     await page.screenshot({path:output+'/receipt-review-mobile.png',fullPage:true});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'Currency review overflows');
     await page.setViewportSize({width:1440,height:1050});
+    await page.locator('.receipt-inline-stage img').hover();
+    await page.locator('.receipt-magnifier').waitFor({state:'visible'});
+    await page.getByLabel('Merchant / payee').hover();
+    await page.locator('.receipt-magnifier').waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Next inline page',exact:true}).click();
+    await page.locator('.receipt-inline-pages').getByText('Page 2 of 2').waitFor();
     await page.getByRole('button',{name:'View full receipt'}).click();
     await page.waitForFunction(()=>document.querySelector('#receipt-full-image')?.naturalWidth>0);
     assert.equal(await page.locator('#preview-page').innerText(),'Page 1 of 2');
@@ -142,6 +161,9 @@ async function main() {
     await page.getByText('Example Aviation',{exact:true}).waitFor();
     await navigate(page,'invoices');
     await page.getByRole('button',{name:'New invoice',exact:false}).click();
+    const invoiceClient=page.getByLabel('Client',{exact:true});
+    assert.equal(await invoiceClient.inputValue(),'');
+    await invoiceClient.selectOption({label:'Example Aviation'});
     assert.equal(await page.getByLabel('Notes & terms',{exact:true}).inputValue(),'Please pay within your agreed payment terms.');
     assert.match(await page.getByLabel('Issue date').inputValue(),/^\d{2}\/\d{2}\/\d{4}$/);
     await page.getByLabel('Line description').fill('Flight examiner services');
@@ -155,7 +177,12 @@ async function main() {
     await page.getByRole('button',{name:'Record payment',exact:true}).waitFor();
     await page.getByRole('button',{name:'Record payment',exact:true}).click();
     await page.getByLabel('Amount received (AUD)').fill('200');
-    await page.getByRole('button',{name:'Record payment',exact:true}).click();
+    await page.getByRole('img',{name:'Payment receipt preview, first page'}).waitFor();
+    const [paymentResponse]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST'&&/\/billing\/documents\/\d+\/payments$/.test(r.url())),
+      page.locator('#payment-form').getByRole('button',{name:'Record payment',exact:true}).click(),
+    ]);
+    assert.equal(paymentResponse.status(),200,await paymentResponse.text());
     await page.locator('#modal').getByText('Part paid',{exact:true}).waitFor();
     assert.match(await page.locator('#modal').innerText(),/845\.00/);
     await page.getByRole('button',{name:'Edit',exact:true}).click();
@@ -247,17 +274,26 @@ async function main() {
     await page.getByRole('button',{name:'Add meal',exact:false}).click();
     assert.equal(await page.locator('#expense-form').getByLabel('Workspace',{exact:true}).count(),0);
     await page.getByLabel('Merchant / payee').fill('Overnight dinner');
+    await page.locator('#expense-form').getByLabel('Date',{exact:true}).fill('08/10/2026');
     await page.getByLabel('Amount paid (AUD)').fill('35');
     await page.getByLabel('Meal type',{exact:true}).selectOption('Dinner');
     await page.getByRole('button',{name:'Save expense',exact:true}).click();
-    await page.getByText('1 meal records',{exact:true}).waitFor();
+    await page.getByText('1 cost records',{exact:true}).waitFor();
     await page.screenshot({path:output+'/trips-meals.png',fullPage:true});
     await page.getByRole('button',{name:'Spending & allowances',exact:true}).click();
     await page.getByLabel('Annual salary excluding allowances (AUD)').fill('100000');
     await page.getByLabel('2026-10-08 Dinner',{exact:true}).check();
-    await page.getByRole('button',{name:'Save comparison',exact:true}).click();
+    await page.getByLabel('2026-10-08 Breakfast provided by employer',{exact:true}).check();
+    await page.getByLabel('Allowance received (AUD)',{exact:true}).fill('80');
+    await page.getByRole('button',{name:'Save trip review',exact:true}).click();
     await page.getByText('ATO amount for selected meals/days:',{exact:false}).waitFor();
     assert.match(await page.locator('#modal').innerText(),/69\.00/);
+    await page.getByLabel('Travel day',{exact:true}).selectOption('2026-10-08');
+    const claim=page.locator('.overnight-claim-table');
+    assert.match(await claim.innerText(),/Provided by employer/);
+    assert.match(await claim.innerText(),/35\.00/);
+    assert.match(await claim.innerText(),/69\.00/);
+    assert.match(await page.locator('.overnight-review-metrics').innerText(),/80\.00/);
     await page.screenshot({path:output+'/overnight-comparison.png',fullPage:true});
     await page.keyboard.press('Escape');
 
@@ -268,6 +304,8 @@ async function main() {
     assert.equal(await page.locator('.trip').count(),0);
     await page.getByLabel('Filter meal type').selectOption('Dinner');
     await page.getByLabel('From date',{exact:true}).fill('08/10/2026');await page.getByLabel('From date',{exact:true}).blur();
+    assert.equal(await page.locator('#trip-results tbody tr').count(),1);
+    await page.getByLabel('From date',{exact:true}).fill('09/10/2026');await page.getByLabel('From date',{exact:true}).blur();
     assert.equal(await page.locator('#trip-results tbody tr').count(),0);
     await page.getByRole('button',{name:'Clear filters',exact:true}).click();
     await page.getByLabel('Search trips & meals').fill('flight duties');
@@ -372,7 +410,7 @@ async function main() {
     assert.equal(await page.locator('#billing-table tbody tr').count(),1);
     await page.getByLabel('Document status').selectOption('all');
     await page.locator('[data-sort=total_cents]').click();
-    assert.equal(await page.locator('[data-sort=total_cents]').locator('..').getAttribute('aria-sort'),'ascending');
+    assert.equal(await page.locator('[data-sort=total_cents]').locator('xpath=ancestor::th').getAttribute('aria-sort'),'ascending');
     await page.getByLabel('Filter by client').selectOption({label:'Example Aviation'});
     assert.ok(await page.locator('#billing-table tbody tr').count()>0);
     await page.locator('#theme-choice').selectOption('dark');

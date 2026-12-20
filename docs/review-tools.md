@@ -1,13 +1,13 @@
-# Review workflows (beta)
+# Review workflows
 
-Beta 1.0.6-beta.13 places actionable items in the **notification bell** at the top right. Choose **View all / change year** for the full Needs attention queue. Optional tools stay in their existing sections. There is no separate Review tools menu. The iPhone API remains version 1; no new iPhone build is required.
+Expense Pilot places actionable items in the **notification bell** at the top right. Choose **View all / change year** for the full Needs attention queue. Optional tools stay in their existing sections. There is no separate Review tools menu. The iPhone API remains version 1; no new iPhone build is required.
 
 | Section | Optional tools |
 | --- | --- |
 | Bank accounts → Matching options | Suggested matches and payment reconciliation |
 | Expenses → Expense tools | Categorisation rules, receipt items, equipment |
 | Employment income → Optional payslip checks | Pay-period and YTD comparisons |
-| Vehicles → Drive tools | Bulk classification, split, merge and undo |
+| Tracking → Drives | Bulk classification, split, merge and undo |
 | Reports → Adviser tools | Adviser questions and annual handover |
 
 Needs attention contains failed document reads, expenses awaiting review, ambiguous bank matches, changed/missing linked bank records, work/business drives missing a purpose, annual evidence checks, open adviser questions and failed sign-in alerts. Normal inbox drafts, ordinary unmatched transactions, valid classified drives and optional payslip comparisons stay in their own sections.
@@ -40,11 +40,13 @@ Import checks the extracted figures for one document. Optional payslip checks co
 
 ## Drives, equipment and adviser handover
 
-Daily drive review supports bulk classification, merge, split and undo. Merges require matching vehicle, day, timezone, purpose and use, preserving recorded and estimated route sections separately. Distances are summed without inventing travel across gaps. Splits require an explicit location/distance, a timestamp for timed drives and a recorded-point boundary where available. Drives containing estimated sections must be split in the recording app or kept whole because the server cannot assign those sections reliably. Original records remain in change history; uploaded client IDs stay acknowledged to prevent repeat uploads.
+Open **Vehicles → Drives** for daily drive review. It supports bulk classification, merge, split and undo. Merges require matching vehicle, day, timezone, purpose and use, preserving recorded and estimated route sections separately. Distances are summed without inventing travel across gaps. Splits require an explicit location/distance, a timestamp for timed drives and a recorded-point boundary where available. Drives containing estimated sections must be split in the recording app or kept whole because the server cannot assign those sections reliably. Original records remain in change history; uploaded client IDs stay acknowledged to prevent repeat uploads.
 
 Equipment records retain original cost, use, linked purchase, annual depreciation and disposal details. Choose manual annual amounts or a reviewed automatic setup. Automatic schedules support prime cost, diminishing value and eligible immediate deductions; confirm the method, effective life and eligibility. See [equipment calculations](equipment-calculations.md). The linked purchase remains in spending but is excluded from ordinary forecast deductions. Confirmed annual depreciation and clearly labelled eligible automatic estimates enter the forecast once, without annualising them; existing annual overrides take precedence. Carrying values reflect entered depreciation, including drafts. Disposal proceeds and balancing tax adjustments require adviser review and are not automatically posted as income.
 
 Adviser questions link to an expense, pay record, receipt, supporting document, drive, asset or invoice. Read-only tax agents may ask, answer and resolve questions, but cannot modify financial records.
+
+Save reviewed figures in **Reports → Annual handover**. Subsequent edits are shown against the most recent revision. Save a revised set when you have reviewed the changes.
 
 The owner’s full annual ZIP includes a branded PDF summary, CSV registers, outstanding items, adviser questions, linked receipt originals, supporting documents and SHA-256 manifest. Supporting documents with no year, unfiled inbox originals and older equipment evidence are included for review. The export snapshots and pins evidence before building the archive, and stops if an original is missing or fails its stored checksum. The original-file limit is 1 GB. It contains no session key or connection credentials.
 

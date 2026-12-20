@@ -51,11 +51,35 @@ class NativeOvernightTest(unittest.TestCase):
         self.assertEqual(self.owner.get('/api/export?ledger=invalid').status_code,400)
         self.assertEqual(len(self.owner.get('/api/expenses').json),6,'Separation must not delete records')
 
+    def test_inline_allowance_updates_version_without_auto_claim(self):
+        tid=self.trip(allowance=0)
+        self.expense(self.owner,scope='work',trip_id=tid,meal='Dinner',amount=95,status='ready')
+        self.expense(self.owner,scope='work',trip_id=tid,meal='Lunch',amount=20,status='ready')
+        records=[dict(date='2026-10-08',Lunch=True,Dinner=True,provided={'Breakfast':True})]
+        result=self.settings(tid,salary=160000,allowance_amount='80.00',days=records)
+        self.assertEqual(result.status_code,200,result.json)
+        review=result.json
+        self.assertEqual(review['allowance_cents'],8000)
+        self.assertEqual(review['claim_cents'],11500)
+        self.assertEqual(review['reasonable_cents'],13300)
+        self.assertFalse(review['allowance_exception_may_apply'])
+        self.assertFalse(review['claim_current'])
+        rows={r['kind']:r for day in review['claim_review']['days'] for r in day['rows']}
+        self.assertEqual(rows['Breakfast']['status'],'provided')
+        self.assertEqual((rows['Dinner']['paid_cents'],rows['Dinner']['benchmark_cents']),(9500,7765))
+        self.assertEqual(rows['Dinner']['status'],'above_evidence_needed')
+        self.assertEqual(rows['Lunch']['status'],'full_meal_evidence_needed')
+        self.assertIsNone(review['claim_review']['estimate_cents'])
+        self.assertEqual(self.settings(tid,allowance_amount='-5').status_code,400)
+        self.assertEqual(self.settings(tid,version=review['version']-1,allowance_amount=1).status_code,409)
+        contradicted=[dict(date='2026-10-08',Dinner=True,provided={'Dinner':True})]
+        self.assertEqual(self.settings(tid,days=contradicted).status_code,400)
+
     def test_date_salary_boundaries_permissions_and_stale_versions(self):
         tid=self.trip(start='2026-06-30',end='2026-07-01')
         days=[dict(date=d,Dinner=True) for d in ['2026-06-30','2026-07-01']]
         c=self.settings(tid,days=days,salary=150000).json
-        self.assertEqual(c['reasonable_cents'],7495+6900,'The salary band must be chosen for each financial year')
+        self.assertEqual(c['reasonable_cents'],7500+6900,'The salary band must be chosen for each financial year')
         self.assertEqual(c['sources'],['TD 2025/4','TD 2026/4'])
         self.assertEqual(self.settings(tid,version=1,days=days).status_code,409)
         self.assertEqual(self.settings(tid,days=[dict(date='2026-10-08',Dinner=True)]).status_code,400)
@@ -72,6 +96,19 @@ class NativeOvernightTest(unittest.TestCase):
         c=self.settings(tid,**data,destination_class='custom',custom_rates={'Dinner':75},source='Verified overseas destination / FY 2027-28').json
         self.assertEqual(c['reasonable_cents'],7500)
         self.assertEqual(self.settings(tid,**data,destination_class='custom',source='').status_code,400)
+
+    def test_employer_salary_band_reuse_preserves_reviewed_trip(self):
+        first = self.trip()
+        values = dict(salary='', employer='Flight Operations', remember_salary=True)
+        saved = self.settings(first, salary_bands={'2026': 1}, **values)
+        self.assertEqual(saved.status_code, 200, saved.json)
+        self.assertEqual(saved.json['reasonable_cents'], sum(RATES[2026]['capital'][1][i] for i in (0, 2, 3)))
+        second = self.trip(location='Cairns')
+        context = self.owner.get(f'/api/trips/{second}/overnight').json['salary_context']
+        self.assertEqual(context['employers'][0]['saved'], {'2026': 1})
+        self.assertEqual(self.settings(second, salary_bands={'2026': 2}, **values).status_code, 200)
+        self.assertEqual(self.owner.get(f'/api/trips/{first}/overnight').json['settings']['salary_bands'], {'2026': 1})
+        self.assertEqual(self.settings(second, salary_bands={'2025': 0}, **values).status_code, 400)
 
     def test_invoice_retry_is_atomic_and_keeps_deleted_tombstone(self):
         cid=self.call(self.owner,'billing/clients',{'name':'Native client'}).json['id']

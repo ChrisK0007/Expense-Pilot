@@ -99,15 +99,18 @@ def receipt_values(rid):
     return {**extracted, **draft_for(rid)}
 
 def clean_draft(d):
-    allowed = {'merchant','date','amount','currency','scope','category','percent','work_percent','business_percent','notes','meal','merchant_city','merchant_address','merchant_location','trip_id','vehicle_id','exclude_trip','document_kind','employer','gross','withheld','period_start','period_end','amounts_basis','home_office_kind','bank_choice','bank_version','personally_paid'}
+    allowed = {'fx_draft','merchant','date','amount','currency','scope','category','percent','work_percent','business_percent','notes','meal','merchant_city','merchant_address','merchant_location','trip_id','vehicle_id','exclude_trip','document_kind','employer','gross','withheld','annual_base_salary','period_start','period_end','amounts_basis','home_office_kind','bank_choice','bank_version','personally_paid','fuel_details','fuel_time'}
     if set(d)-allowed: fail('Unknown receipt draft field.')
     result = {}
     for key, value in d.items():
-        if key=='document_kind':
+        if key=='fx_draft':
+            if not isinstance(value,dict) or len(json.dumps(value))>6000: fail('Invalid conversion draft.')
+            result[key]=value
+        elif key=='document_kind':
             from income_documents import KINDS
             if value not in KINDS: fail('Invalid document type.')
             result[key]=value
-        elif key in ('gross','withheld'): result[key]=money(value)/100 if value not in ('',None) else None
+        elif key in ('gross','withheld','annual_base_salary'): result[key]=money(value)/100 if value not in ('',None) else None
         elif key in ('period_start','period_end'): result[key]=day(value) if value else ''
         elif key=='personally_paid': result[key]=value is True
         elif key=='date': result[key] = day(value) if value else ''
@@ -134,6 +137,13 @@ def clean_draft(d):
             try: result[key] = int(value) if value else None
             except (ValueError, TypeError): fail('Invalid linked record.')
         elif key=='exclude_trip': result[key] = value is True
+        elif key=='fuel_details':
+            from vehicle_running_costs import clean_fuel_draft
+            result[key] = clean_fuel_draft(value)
+        elif key=='fuel_time':
+            from receipt_core import fuel_clock
+            result[key] = fuel_clock(value)
+            if value and not result[key]: fail('Enter a fill-up time in hours and minutes.')
         else: result[key] = textval(value, 3000 if key=='notes' else 500 if key=='merchant_address' else 200)
     return result
 
@@ -261,6 +271,8 @@ def accept_proposal():
         if match: values['account_id']=match['local_account_id']
         p=payload(values,{'user_id':uid,'account_id':None})
         eid=db().execute('INSERT INTO expenses(user_id,date,merchant,amount_cents,scope,category,percent,reimbursed,notes,trip_id,meal,receipt_id,account_id,status,shared,work_percent,business_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(uid,)+p).lastrowid
+        import currency_conversion
+        currency_conversion.save(eid,values)
         bank_matching.attach(eid,match,values.get('bank_choice')=='cash')
         saved.append(eid);audit('receipt trip meal accepted',eid)
     audit('receipt trip accepted',tid);db().commit();return jsonify(trip_id=tid,expense_ids=saved)
@@ -361,17 +373,38 @@ def journeys_api():
     for item in data: item['has_route']=item.pop('route_json') is not None
     return jsonify(data)
 
+@bp.get('/vehicles/<int:vid>/mileage-defaults')
+@access
+def mileage_defaults(vid):
+    from mileage_calculation import estimate
+    vehicle(vid)
+    start, end, scope = mileage_period()
+    return jsonify(estimate(vid, start, end, scope))
+
+
+def mileage_period():
+    if not request.args.get('from') or not request.args.get('to'): fail('Choose a report start and end date.')
+    start, end = day(request.args['from']), day(request.args['to'])
+    if start > end: fail('The report end must be on or after its start.')
+    scope = request.args.get('scope', 'all')
+    if scope not in ('all', 'work', 'business', 'personal'): fail('Choose a valid report workspace.')
+    return start, end, scope
+
+
 @bp.get('/vehicles/<int:vid>/report.pdf')
 @access
 def mileage_report(vid):
     from record_reports import mileage_pdf
     from billing import business
     v=vehicle(vid)
-    if not request.args.get('from') or not request.args.get('to'): fail('Choose a report start and end date.')
-    start,end=day(request.args['from']),day(request.args['to'])
-    if start>end: fail('The report end must be on or after its start.')
-    scope=request.args.get('scope','all')
-    if scope not in ('all','work','business','personal'): fail('Choose a valid report workspace.')
+    start, end, scope = mileage_period()
+    method = request.args.get('method', '')
+    if method not in ('', 'cents', 'logbook'): fail('Choose a mileage calculation.')
+    details = None
+    if method:
+        from mileage_calculation import estimate
+        details = estimate(vid, start, end, scope)
+        if not details['available']: fail(details['reason'])
     rate=None
     value=request.args.get('rate','').strip()
     if value:
@@ -382,7 +415,7 @@ def mileage_report(vid):
     clause='' if scope=='all' else ' AND scope=?'
     journeys=rows('SELECT * FROM vehicle_journeys WHERE vehicle_id=? AND date BETWEEN ? AND ?'+clause+' ORDER BY date,COALESCE(started_at,0),id',(vid,start,end)+(() if scope=='all' else (scope,)))
     person=one('SELECT name FROM users WHERE id=?',(v['user_id'],))['name']
-    pdf=mileage_pdf(v,person,business().get('name',''),journeys,start,end,scope,rate)
+    pdf=mileage_pdf(v,person,business().get('name',''),journeys,start,end,scope,rate,method,details)
     return send_file(io.BytesIO(pdf),mimetype='application/pdf',as_attachment=True,download_name=f'expense-pilot-mileage-{vid}-{start}-{end}.pdf')
 
 @bp.route('/vehicle-journeys/<int:jid>',methods=['GET','PUT','DELETE'])

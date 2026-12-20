@@ -1,6 +1,146 @@
+# 1.0.7-beta.21
+
+- Review overnight trips day by day with out-of-pocket spending, travel allowances and ATO reasonable amounts shown separately.
+- Record allowance coverage, employer-provided meals, and reimbursements without counting them as deductible spending.
+- Review evidence requirements against the applicable ATO benchmark. The benchmark does not raise or cap the amount actually spent.
+
+# 1.0.7-beta.20
+
+- Saving an invoice draft keeps its PDF preview open. Review the persisted draft and use Issue without email from the same view.
+- Newly issued invoices show no red DUE badge. Overdue and Paid in Full badges remain, as do due dates and reminders.
+- Copied and recurring invoice drafts flag payment instructions that differ from current defaults without rewriting saved instructions or issued documents.
+- Annual handover revisions can flag equipment receipt and confirmed annual-record changes separately from deduction totals. Existing evidence sharing is unchanged.
+- No new database migration over beta.19. The stable 1.0.6 migration regression uses a disposable populated SQLite database.
+
+# 1.0.7-beta.19
+
+Receipt and document readers now accept encrypted PDFs that open without a password and allow content copying. Separate messages explain opening passwords and copying restrictions. Original PDFs are preserved.
+
+# 1.0.7-beta.18
+
+Rounded invoice payment badges, grey headings and opt-in owner-private online document-view alerts. See docs/document-views.md for privacy, expiry and detection limits.
+
 # Beta changelog
 
 Prerelease changes, newest first. Entries describe the version at the time; use the [stable changelog](CHANGELOG.md) and [release channels](releases.md) for current stable information.
+
+The 1.0.6-beta.1–1.0.6-beta.19 series was promoted to [stable 1.0.6](release-notes/1.0.6.md).
+
+## 1.0.7-beta.17 — Vehicles and drive review (2026-12-08)
+
+- Vehicles now opens on Drives, where you can log a journey, review the selected day or search journey history. Existing Drive review bookmarks open this tab.
+- Use Vehicle details & costs for vehicle profiles, odometer readings, fuel and expenses. Open Reports for mileage PDFs, journey CSVs and vehicle method comparisons.
+
+## 1.0.7-beta.16 — Web password recovery and Docker verification (2026-12-08)
+
+- Web password resets require a verified mailbox and an enrolled authenticator or unused recovery code. Owners also verify their own second factor when requesting a tax-agent reset. Accounts without 2FA can use terminal recovery.
+- Fix verification of published Docker beta images and update the installation instructions.
+
+## 1.0.7-beta.15 — Cryptographic dependency refresh (2026-12-05)
+
+- Update server and optional push-relay cryptography from 50.0.2 to 51.0.1. Existing credential formats, encryption keys, sessions and records remain unchanged; no migration or key rotation.
+- Refresh the existing Python 3.12 base during CI, audit both requirements, and verify old-library synthetic encrypted credentials and relay signing before the normal API/browser gates.
+- This server beta does not update stable, iOS or a live installation. Existing publication workflows remain unchanged.
+
+## 1.0.7-beta.14 — Manual overnight costs and currency review (2026-11-30)
+
+- Add opt-in reviewed currency conversion across manual expenses, receipt review and overnight costs, with frozen snapshots, separate bank AUD and correction history. See [coverage and limitations](currency-conversion.md).
+
+- Add **Log actual cost (no receipt)** to domestic and overseas trip cards and spending reviews. Record meals, incidentals, accommodation, transport or other actual costs without an attachment; notes and foreign-currency details are optional.
+- Save actual costs to the existing expense ledger as **To review**, with AUD totals, structured reviewed conversion snapshots and compatible legacy foreign-payment notes. Retrying the same save uses the existing durable request reference; a matching recorded cost prompts a duplicate warning.
+- Keep allowances, reasonable-amount comparisons and explicit claim review separate. Logging without a receipt does not establish substantiation eligibility. Migration m042 adds conversion provenance, history and a public-rate cache without revaluing existing records.
+- Server beta release only; the native integration remains a separate draft for the larger iOS update.
+
+## 1.0.7-beta.13 — Recovery, passive protection and fuel provenance (2026-11-27)
+
+- Recover through a verified SMTP mailbox with short-lived single-use links, normal password validation and existing MFA. Owners can initiate tax-agent recovery after reauthentication; successful recovery revokes sessions without changing roles or MFA. Terminal recovery remains available.
+- Review passive decoy events in owner Security settings. Monitoring is the default; optional temporary source blocking includes authentication exemptions and owner unblock controls.
+- Preserve estimated, confirmed-dashboard and unknown fuel readings through save/reopen, reports and CSV. Historical readings remain unknown; only explicitly confirmed readings contribute to fuel economy.
+- Add migrations m039–m041. See [requirements and limitations](beta13-recovery-protection.md). No FY26–27 tax forecast changes or iOS release.
+
+## 1.0.7-beta.12 — Account protection and Australian dates (2026-11-17)
+
+- Enter odometer and drive-split dates as DD/MM/YYYY, with separate time inputs and the calendar retained. Drive splits use the workspace timezone and require an explicit choice for repeated DST times. Active sessions and recent sign-ins use Australian date formatting in the workspace timezone.
+- Verify mailbox ownership from Settings → Security using a short-lived, single-use emailed code. Existing accounts, sessions and recovery remain available; unverified addresses are labelled honestly.
+- Apply durable per-account and anonymous-source API quotas, retain authentication-specific limits, reject malformed JSON envelopes and cross-site browser mutations, and require exact password inputs.
+- Harden setup email and uploaded-reference validation, disable application debugging explicitly, redact labelled credentials in Python logs, and exclude signing credentials and private files from build/source bundles.
+- Add migration m038 without rewriting historical migrations or records. See [security controls and deployment requirements](security-controls.md).
+
+## 1.0.7-beta.11 — Security and privacy (2026-11-15)
+
+- Improve session privacy and request logging while preserving setup, sign-in and client compatibility.
+
+## 1.0.7-beta.10 — Fuel receipt prefill and billing fixes (2026-11-15)
+
+- Read the printed litres and time from a fuel receipt and estimate the fill-up odometer from an actual reading and synced journeys. Confirm the figures and whether the tank is full or partial before saving.
+- An unaccepted quote link expires at the end of its validity date. Accepted quotes remain viewable until converted or deleted. An accepted quote can be deleted before conversion.
+- Apply default payment instructions to invoices converted from quotes without payment details. Return the saved default to the iPhone app and let users apply it while editing an invoice.
+- Clear paid-invoice alerts and other activity from the notification bell. Dismissals are saved per account.
+
+## 1.0.7-beta.9 — Vehicle running costs and billing (2026-11-15)
+
+- Open a vehicle’s Running costs report to see recorded fuel spend, operating costs, cost per kilometre, and fuel economy between full tanks. Link fill-up details to the original expense, and export the report to CSV.
+- Include an online acceptance link when emailing a current quote. Clients can view or download the quote, enter their name and accept it. The owner can see the acceptance and convert the quote to a draft invoice.
+- Select a client explicitly on new invoices. Preview receipts before recording a payment and review the full message and PDF when sending billing emails. Numeric manual invoices advance the automatic sequence when issued.
+
+## 1.0.7-beta.8 — Expanded year comparison (2026-11-15)
+
+- Compare combined expense allocations, business expenses, employment expenses, business income or employment income on Overview. The selected measure also appears in View monthly figures.
+- Chart employment pay by payment date and show annual income statements separately in the full financial-year view. Clarify that the expense chart excludes overnight costs.
+
+## 1.0.7-beta.7 — Payslip review and clearer amounts (2026-11-14)
+
+- Show the payment financial year when reviewing or editing payslips. Flag pay periods that cross 30 June and keep current pay distinct from year-to-date figures.
+- Place Inbox directly below Overview. Give Recent invoices two dashboard columns on desktop and readable rows on phones.
+- Show a badge next to partially allocated expenses. Hover, focus or tap it to see the allocated amount and any employment/business split.
+
+## 1.0.7-beta.6 — Saved merchants and workspace spacing (2026-11-12)
+
+- Reuse saved merchant and payee names in new expenses and receipt reviews. Add alternate names for bank descriptions and group the Expense report by the preferred name. Migration m032 seeds the directory from existing expenses.
+- Restore even padding inside Overview cards, with more room for long labels and totals.
+- Separate the Category budgets, Recurring expenses and Bank transfers sections. Let headings and actions wrap on narrower screens.
+
+## 1.0.7-beta.5 — Inbox review, setup and billing contacts (2026-11-12)
+
+- Combine unfiled documents in one Inbox. Save edits in place, magnify the original on hover and browse multipage PDFs beside the form.
+- Show release notes once per user after an update. Reopen them from **What’s new** beside the version number.
+- Guide new owners through workspace preferences, expense capture, banking, invoicing and account protection.
+- Reuse a saved ATO salary band by employer and financial year. Confirm a suggested band from the annual base salary on a reviewed payslip, or choose a band directly.
+- Store phone numbers and multiple billing contacts per client. Select the recipient per invoice and preserve issued invoice snapshots.
+- Remove the **Recent expenses** card from Overview. This update applies migration m031.
+
+## 1.0.7-beta.4 — Actual-cost claims and expense review (2026-11-11)
+
+- Keep Expenses and Bank accounts navigation visible on their subpages. Remove Drive tools from Vehicles and show reviewed ordinary business allocations on Overview.
+- Compare actual costs and fixed rate in Home office. Link bills, assess employment and business usage, and use logged hours for electricity calculations.
+- Look up overnight reasonable amounts by trip date, locality or country and salary band. Review and confirm actual eligible trip costs before they enter the forecast.
+- Review recurring expense drafts against posted bank charges and pair transfers and credit-card repayments across accounts.
+- Link billable business expenses to invoice lines and save revisions of reviewed annual handover figures.
+- Migration m030 adds storage for the new workflows. Take a full backup before updating the beta container.
+
+## 1.0.7-beta.3 — Complete server page design (2026-11-11)
+
+- Extend the shared page layout to banking, deductions, drives, vehicles, Home office, overnight spending, income, reports, documents, adviser questions and the tax forecast.
+- Include every billing destination: invoices, quotes, clients, recurring invoices, services and prices, billable time, branding and email settings. Give quotes their own status summary and add search to the client, service and time registers.
+- Review bank transactions alongside the feed, view supporting documents alongside their register and answer adviser questions beside the linked record.
+- Bring invoice and quote editing into a consistent two-column workspace with the actual PDF preview. Keep existing payment, reminder, draft recovery, evidence and record controls.
+- Adapt record tables to labelled cards on mobile while retaining their underlying table semantics, controls and data. Both appearance themes use the shared palette.
+- Refresh the receipt queue before reporting a reprocessing result, so a failed AI read can be retried immediately.
+
+## 1.0.7-beta.2 — Web workspace redesign (2026-11-10)
+
+- Align the web sidebar and mobile tabs with the iOS app, with related destinations grouped under Workspace, Tracking, Income and Records.
+- Put quick actions, key figures and items needing attention at the top of Overview. The year comparison, financial-year forecast, income and expense breakdowns, invoice balances and allocation figures remain available.
+- Group Inbox items into Ready for review and Draft. On desktop, review the original alongside its details and use Save & next to continue through the ready queue.
+- Bring expense search, filters and totals together. Group Settings by account, workspace, browser and server administration.
+
+## 1.0.7-beta.1 — Mileage estimates and WFH sync (2026-11-10)
+
+This starts the 1.0.7 prerelease series with the application changes first published as `1.0.6-beta.21`.
+
+- Native mileage PDFs can use the selected financial year's cents-per-kilometre rate or a logbook percentage based on saved settings or recorded trips and odometer readings. The annual kilometre cap is shared across work and business use of the same vehicle. Agreed reimbursement is reported separately.
+- Work-from-home schedules and skipped dates sync across the owner's devices. One selected device receives reminders.
+- Migration m029 adds storage for WFH schedules. The Docker tags for this prerelease are `:beta` and `:1.0.7-beta.1`.
 
 ## 1.0.6-beta.19 — Simpler deductions and refined workspace (2026-11-03)
 

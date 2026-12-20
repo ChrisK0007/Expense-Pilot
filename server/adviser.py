@@ -7,8 +7,9 @@ from flask import g, request, jsonify, send_file
 from workflow_core import fiscal, integer, body, digest, now
 from expense_core import allocations
 
-SELF_ENDPOINTS={'security.security_status','current','logout','password','delete_account','security.setup_totp','security.confirm_totp',
- 'security.disable_totp','security.remember_device','security.devices','signin_alerts_sessions','signin_alerts_signins'}
+SELF_ENDPOINTS={'security.security_status','current','logout','password','delete_account','release_notes','security.setup_totp','security.confirm_totp',
+ 'security.disable_totp','security.remember_device','security.devices','signin_alerts_sessions','signin_alerts_signins',
+ 'email_verification_status','email_verification_send','email_verification_confirm','request_reset','confirm_reset'}
 
 
 def guard():
@@ -42,9 +43,18 @@ def allowed_year(year,agent_id=None):
 def fields(record,names): return {k:record[k] for k in names.split() if k in record}
 
 
+def equipment_for_year(year,start,end):
+    """Equipment eligibility used by both restricted exports and handover reviews."""
+    import equipment
+    for a in equipment.listing(year):
+        if a.get('imported') and a['imported']['year']>year: continue
+        if a['acquired']>end or a['disposal_date'] and a['disposal_date']<start: continue
+        if not a['work_percent']+a['business_percent'] and not any(u['work_percent']+u['business_percent'] for u in a['usage'] if u['year']<=year): continue
+        yield a
+
+
 def snapshot(year,agent_id=None):
     from app import rows,one
-    import equipment
     year,start,end,access=allowed_year(year,agent_id);uid=owner_id()
     expense_keys='id date merchant amount_cents scope category work_percent business_percent reimbursed notes trip_id meal receipt_id status vehicle_id items_json'
     classified={c['expense_id']:c for c in rows('SELECT h.* FROM home_office_costs h JOIN expenses e ON e.id=h.expense_id WHERE e.user_id=? AND e.date BETWEEN ? AND ?',(uid,start,end))}
@@ -60,10 +70,7 @@ def snapshot(year,agent_id=None):
     invoice_ids={r['id'] for r in invoices}
     payments=[fields(r,'id document_id date amount_cents reference') for r in rows('SELECT * FROM billing_payments WHERE date BETWEEN ? AND ? AND reversed_at IS NULL ORDER BY date,id',(start,end)) if r['document_id'] in invoice_ids]
     assets=[]
-    for a in equipment.listing(year):
-        if a.get('imported') and a['imported']['year']>year: continue
-        if a['acquired']>end or a['disposal_date'] and a['disposal_date']<start: continue
-        if not a['work_percent']+a['business_percent'] and not any(u['work_percent']+u['business_percent'] for u in a['usage'] if u['year']<=year): continue
+    for a in equipment_for_year(year,start,end):
         value=fields(a,'id name acquired cost_cents work_percent business_percent disposal_date proceeds_cents notes receipt_id version opening_cents closing_cents current calculation')
         if a['disposal_date']>end: value.update(disposal_date='',proceeds_cents=0)
         if a.get('imported') and a['imported']['year']<=year: value['imported']={k:a['imported'][k] for k in ('year','opening_cents','rate','method')}
@@ -96,7 +103,7 @@ def snapshot(year,agent_id=None):
     data['overnight_trips']=[fields(t,'id scope location start end purpose allowance_cents') for t in rows('SELECT * FROM trips WHERE user_id=?',(uid,)) if t['id'] in trip_ids]
     import home_office
     if year in (2024,2025,2026,2027):
-        h=home_office.summary(year);data['home_office_summary']=fields(h,'status hourly active minutes rate_cents fixed extras fixed_issues warnings allowance_income_cents')
+        h=home_office.summary(year);data['home_office_summary']=fields(h,'status hourly active minutes rate_cents fixed actual extras fixed_issues actual_issues warnings allowance_income_cents')
         data['home_office_summary']['settings']=h.get('settings',{})
     else: data['home_office_summary']={}
     # Tax assumptions are relevant; savings/set-aside targets are personal budgeting.
@@ -240,6 +247,8 @@ def register(app,auth):
             except ValueError as exc: fail(str(exc))
             if work+business==0: fail('Ask the owner to move this record to personal spending.')
             if d.get('category') not in category_names() or d.get('status') not in ('review','ready'): fail('Choose a valid category and review state.')
+            conversion=json.loads(one('SELECT fx_json FROM expenses WHERE id=?',(ident,))['fx_json'] or '{}')
+            if conversion.get('state')=='provisional' and d.get('status')=='ready': fail('Ask the owner to review a published conversion first.',409)
             target='split' if work and business else 'work' if work else 'business'
             db().execute('UPDATE expenses SET category=?,notes=?,status=?,work_percent=?,business_percent=?,scope=?,percent=? WHERE id=?',(d['category'],textval(d.get('notes'),2000),d['status'],work,business,target,work+business,ident))
             audit('tax agent expense adjustment',json.dumps(dict(id=ident,before=old,after=d)));db().commit();return jsonify(ok=True)

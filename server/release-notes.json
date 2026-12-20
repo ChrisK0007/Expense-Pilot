@@ -1,0 +1,89 @@
+{
+  "1.0.7": [
+    "Review actual overnight spending, employer allowances and ATO evidence benchmarks by day. Reference amounts never replace or cap actual expenses. Record domestic and overseas costs, including reviewed currency conversions.",
+    "Save invoice drafts without losing their PDF preview and issue from the same view. Newly issued invoices have no red DUE badge; OVERDUE and PAID IN FULL remain. First interactive online-view alerts for quotes and invoices are optional.",
+    "Use one Vehicles workspace for drives, vehicles, running costs and reports; review fuel receipt and odometer information. Work with one receipt Inbox and saved merchants.",
+    "Track equipment receipt/evidence changes separately from deduction changes in annual handovers. PDF readers preserve originals and respect copying restrictions.",
+    "Web password recovery requires a verified mailbox, enrolled second factor and configured mail delivery. The owner can initiate a tax-agent reset without removing the agent’s own security controls. Terminal recovery remains available."
+  ],
+  "1.0.7-beta.21": [
+    "Review overnight trips day by day with out-of-pocket spending, travel allowances and ATO reasonable amounts shown separately.",
+    "Record allowance coverage, employer-provided meals, and reimbursements without counting them as deductible spending.",
+    "Review evidence requirements against the applicable ATO benchmark. The benchmark does not raise or cap the amount actually spent."
+  ],
+  "1.0.7-beta.20": [
+    "Saving an invoice draft keeps its PDF preview open. Review the persisted draft and use Issue without email from the same view.",
+    "Newly issued invoices show no red DUE badge. Overdue and Paid in Full badges remain, as do due dates and reminders.",
+    "Copied and recurring invoice drafts flag payment instructions that differ from current defaults without rewriting saved instructions or issued documents.",
+    "Annual handover revisions can flag equipment receipt and confirmed annual-record changes separately from deduction totals. Existing evidence sharing is unchanged."
+  ],
+  "1.0.7-beta.19": [
+    "Receipt and document readers now accept encrypted PDFs that open without a password and allow content copying. Separate messages explain opening passwords and copying restrictions. Original PDFs are preserved."
+  ],
+  "1.0.7-beta.18": [
+    "Invoices show rounded red DUE/OVERDUE or green PAID IN FULL badges and neutral grey headings.",
+    "Opt in when emailing an invoice or quote to include a secure view link and receive a private first interactive online-view alert. PDF attachments and quote acceptance are preserved.",
+    "Online views do not identify the viewer or prove reading. Offline PDFs are not tracked. Links can be revoked; invoice links expire after 30 days."
+  ],
+  "1.0.7-beta.17": [
+    "Vehicles now opens on Drives, where you can log a journey, review the selected day or search journey history. Existing Drive review bookmarks open this tab.",
+    "Use Vehicle details & costs for vehicle profiles, odometer readings, fuel and expenses. Open Reports for mileage PDFs, journey CSVs and vehicle method comparisons."
+  ],
+  "1.0.7-beta.16": [
+    "Web password resets require a verified mailbox and an enrolled authenticator or unused recovery code. Owners also verify their own second factor when requesting a tax-agent reset. Accounts without 2FA can use terminal recovery.",
+    "Fix verification of published Docker beta images and update the installation instructions."
+  ],
+  "1.0.7-beta.15": [
+    "Refresh server and optional relay cryptography to 51.0.1 with existing encrypted credentials and keys preserved. No data migration or live deployment."
+  ],
+  "1.0.7-beta.14": [
+    "Log actual domestic or overseas overnight costs without attaching a receipt. Keep actual costs, allowances and evidence review separate.",
+    "Manual costs start as To review. Allowances, ATO reasonable amounts and tax-claim confirmation remain separate; saving without an attachment does not establish a receipt exemption.",
+    "Preview and review original-currency conversions using RBA daily data or named ECB fallback where available, or a documented manual rate. Keep bank AUD separate, freeze saved conversions and retain correction history. Adds migration m042; AUD defaults remain unchanged."
+  ],
+  "1.0.7-beta.13": [
+    "Recover your password through a verified mailbox. Two-factor authentication remains required, and successful recovery revokes existing sessions. Owners can initiate a tax-agent reset after reauthentication.",
+    "Review passive intrusion events in Settings → Security. Monitoring is the default; temporary source blocking is optional.",
+    "Keep fuel odometer readings labelled estimated, confirmed dashboard or unknown through editing, reports and CSV. Existing readings remain unknown until explicitly confirmed. Adds migrations m039–m041."
+  ],
+  "1.0.7-beta.12": [
+    "Enter odometer and drive-split dates as DD/MM/YYYY with a separate time field and the existing calendar. Sign-in times use your workspace timezone.",
+    "Verify ownership of your account email in Settings → Security. Existing sessions and account recovery remain available.",
+    "Add durable API rate limits, stricter request/password validation, safer logs and tighter credential exclusions. This update adds migration m038."
+  ],
+  "1.0.7-beta.11": [
+    "Improved session privacy and request logging."
+  ],
+  "1.0.7-beta.10": [
+    "Read fuel litres and purchase time from receipts. Estimate the odometer at the fill-up using an actual reading and synced drives.",
+    "Unaccepted quote links expire after the validity date. Accepted links close on conversion to an invoice. Delete accepted quotes from their details.",
+    "Converted quotes and the iPhone app use the saved invoice payment instructions. Apply the default from the invoice editor.",
+    "Dismiss paid-invoice alerts and other activity from the notification bell."
+  ],
+  "1.0.7-beta.9": [
+    "Open Running costs on a vehicle to log fuel against expenses, check cost per kilometre and fuel economy, or download CSV.",
+    "Email a quote with an acceptance link. See who accepted it and when, then convert it to a draft invoice.",
+    "Choose the client on each new invoice, preview payment receipts and outgoing billing emails, and use sequential invoice numbers with the invoice prefix."
+  ],
+  "1.0.7-beta.8": [
+    "Choose combined allocated expenses, business expenses, employment expenses, business income or employment income in Overview’s year comparison.",
+    "See the same measure in View monthly figures. Annual employment statements appear separately in the full financial-year view."
+  ],
+  "1.0.7-beta.7": [
+    "Payslip review shows the payment financial year and flags pay periods that cross 30 June.",
+    "Inbox sits directly below Overview, and Recent invoices has more room.",
+    "Hover, focus or tap a partial allocation badge to see the allocated amounts."
+  ],
+  "1.0.7-beta.6": [
+    "Save preferred merchant and payee names, reuse them on new expenses and group alternate names in reports.",
+    "Overview cards have even padding, with more room for labels and amounts.",
+    "Category budgets, Recurring expenses and Bank transfers have clearer spacing between panels."
+  ],
+  "1.0.7-beta.5": [
+    "The Inbox has one list for unfiled documents. Hover over the preview to read small print.",
+    "Save your overnight salary band for the financial year and reuse it on new employment trips.",
+    "Choose a billing contact for each invoice and store separate client and contact phone numbers.",
+    "A guided setup walks new owners through the workspace, expense capture, banking and account protection.",
+    "Overview has more room for your summaries. Find the full expense list under Expenses."
+  ]
+}

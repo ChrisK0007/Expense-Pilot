@@ -1,6 +1,10 @@
-# Installation and configuration — stable 1.0.6
+# Stable installation and configuration — 1.0.7
 
-Expense Pilot is a free self-hosted application with a separately versioned native iPhone client. The backend remains a Docker service on Unraid, Windows/macOS Docker Desktop, Linux or another Docker host. Keep the server running for remote access; the phone retains local drafts during outages. This guide describes stable 1.0.6. Use the [beta guide](https://github.com/ChrisK0007/Expense-Pilot/blob/beta/docs/public-release.md) only for a separate testing installation. The iPhone app stays in testing; no App Store setup is needed to install the container.
+Expense Pilot is a free self-hosted application with a separately versioned native iPhone client. The backend remains a Docker service on Unraid, Windows/macOS Docker Desktop, Linux or another Docker host. Keep the server running for remote access; the phone retains local drafts during outages. This guide describes stable 1.0.7. Use the [beta guide](https://github.com/ChrisK0007/Expense-Pilot/blob/beta/docs/public-release.md) only for a separate testing installation. The iPhone app stays in testing; no App Store setup is needed to install the container.
+
+## Upgrading an existing installation
+
+Back up the entire data directory, receipts, session key and deployment settings **before updating**. From stable 1.0.6, startup applies migrations m029–m043. From 1.0.7-beta.21 there are no new migrations. An older stable image must not be started against the upgraded database. To roll back, restore the matching pre-upgrade backup into a separate data directory and run its matching image. Never point two running containers at the same data.
 
 ## Unraid installation
 
@@ -20,8 +24,8 @@ For an additional installation, change the container name, host port and appdata
 
 ## New portable installation
 
-1. Install Docker (Docker Desktop using Linux containers on Windows/macOS). Download `compose.public.yaml` from this repository into a dedicated folder.
-2. Optionally create `.env` to customise the installation. Set `SETUP_TOKEN=` to a unique random value of at least 24 characters if you want protected first-run owner creation, or leave it blank/unset for token-free setup. Optionally set `IMAGE=ghcr.io/chrisk0007/expense-pilot:1.0.6` to pin this stable release.
+1. Install Docker (Docker Desktop using Linux containers on Windows/macOS). Download the [stable Compose file](https://raw.githubusercontent.com/ChrisK0007/Expense-Pilot/main/compose.public.yaml) into a dedicated folder.
+2. Optionally create `.env` to customise the installation. Set `SETUP_TOKEN=` to a unique random value of at least 24 characters if you want protected first-run owner creation, or leave it blank/unset for token-free setup. Optionally set `IMAGE=ghcr.io/chrisk0007/expense-pilot:1.0.7` to pin this stable release.
 3. Run `docker compose -f compose.public.yaml up -d`.
 4. Open `http://localhost:8788`. Enter your name, email and a password of at least 12 characters. The setup token field appears only when a token is configured. Sign in, then open **Settings → Workspace → Workspace setup**. Create the owner account before exposing the server remotely.
 5. Set business details if you issue invoices, choose AI or manual entry under **Settings → Receipts & AI**. Configure email, bank feeds and other features only when needed.
@@ -59,12 +63,12 @@ Archives are written to `/data/backups/<installation-id>` by default. A mounted 
 Restore a downloaded ZIP into a **new empty data volume** with the application stopped. Keep the old volume as rollback. For example, create `expense-pilot-restored` using `docker volume create expense-pilot-restored`, then run:
 
 ```
-docker run --rm --mount type=volume,source=expense-pilot-restored,target=/data --mount type=bind,source=/absolute/path/expense-pilot-backup.zip,target=/backup.zip,readonly --entrypoint python ghcr.io/chrisk0007/expense-pilot:1.0.6 restore_backup.py /backup.zip
+docker run --rm --mount type=volume,source=expense-pilot-restored,target=/data --mount type=bind,source=/absolute/path/expense-pilot-backup.zip,target=/backup.zip,readonly --entrypoint python ghcr.io/chrisk0007/expense-pilot:1.0.7 restore_backup.py /backup.zip
 ```
 
 Use the full host path to your downloaded file (Docker Desktop may ask to share that folder). The restore command validates the manifest, checksums, allowed paths, database integrity, migration checksums and complete receipt inventory before installing the data. It refuses a nonempty destination. Use this version or a compatible newer image, then configure the service to mount the restored volume, supply the original deployment settings and start it. Sign in again; restored login sessions are revoked. Never restore while another container writes to the target volume. Host-helper `.tar.gz` archives use the separate restore process in `architecture.md`.
 
-Before upgrading, back up and retain the previous image version. Then run `docker compose -f compose.public.yaml pull` and `docker compose -f compose.public.yaml up -d`, or update the selected Unraid container. Numbered migrations run transactionally. An older image refuses a database with newer migrations; roll back using the matching older backup and image together. Upgrading from stable 1.0.5 applies migrations m020–m028. Upgrading from 1.0.6-beta.19 adds no further migration. Existing tax-agent accounts start with no shared financial years when upgrading from stable 1.0.5; choose the years to share in Access settings before the agent resumes work.
+Before upgrading, back up and retain the previous image version. Then run `docker compose -f compose.public.yaml pull` and `docker compose -f compose.public.yaml up -d`, or update the selected Unraid container. Numbered migrations run transactionally. An older image refuses a database with newer migrations; roll back using the matching older backup and image together. Stable remains on its own release channel.
 
 ## Privacy and account lifecycle
 
@@ -86,12 +90,49 @@ The app remains Australian-focused: AUD, DD/MM/YYYY input, July–June financial
 
 ## Settings and optional setup
 
+On the first sign-in after owner creation, the setup guide covers the workspace, expense capture, banking, invoicing and account protection. Optional steps can be skipped. To pick up where you left off, open **Settings → Workspace setup → Setup guide**. After a server update, **What’s new** opens once for each existing account and remains available beside the version number.
+
 Settings is grouped into Workspace, Receipts & AI, Business & email, Bank feeds, Access & security, and Data & privacy. The topic buttons jump to each section. Features are personal preferences; timezone, AI and business configuration are shared owner-managed settings. Backup downloads are optional and are not setup checklist items. They do not schedule automatic backups.
 
-The stable v1.0.6 Unraid template uses `:latest` and has no Ollama fields; the beta branch keeps its own `:beta` template. Existing containers keep their saved Unraid configuration when the image is updated. Save your AI configuration in the app before removing legacy `OLLAMA_URL` / `OLLAMA_MODEL` variables. Existing environment settings remain supported until you save in-app AI settings. If you still run v1.0.1, upgrade the image before adopting the optional-token and in-app AI setup described here.
+The stable v1.0.7 Unraid template uses `:latest` and has no Ollama fields; the beta branch keeps its own `:beta` template. Existing containers keep their saved Unraid configuration when the image is updated. Save your AI configuration in the app before removing legacy `OLLAMA_URL` / `OLLAMA_MODEL` variables. Existing environment settings remain supported until you save in-app AI settings. If you still run v1.0.1, upgrade the image before adopting the optional-token and in-app AI setup described here.
 
 `SETUP_TOKEN` is optional in stable v1.0.2 and the current beta. If set, the exact value (at least 24 characters) is required; an invalid or short configured token does not bypass protection. If blank/unset, the first person to reach the setup page can create the owner. Complete setup on a trusted network before exposing the server remotely. Existing logins and records are unaffected by removing the token. Initial owner creation remains locked once any account exists. An intentional full workspace deletion makes first-run setup available again.
 
 ## Source and licence downloads
 
 Open **Source & licences** at login or in Settings → Data & privacy. The container serves its matching application source and build scripts, licence notices and version/checksum manifest without needing a GitHub account. Receipt files, financial records, credentials and Git history are excluded. Installation/help links use the build revision where available, otherwise the matching stable or beta branch.
+
+### Request logging and public quote links
+
+Public quote links are bearer credentials: anyone with the full link can use it.
+The application and bundled Gunicorn configuration redact quote URLs in Python
+access and error logs, including URL-encoded links in referrers or query strings.
+Normal request methods, status codes and timing remain available. Existing links
+continue to work; this update does not remove historical logs.
+
+A separate reverse proxy, CDN, WAF or monitoring service logs requests before the
+application can sanitize them. Configure each layer separately. For example, in
+Nginx's `http` context, map the normalized path to a safe logging value and use a
+format that excludes query strings, referrers and other client-controlled headers:
+
+```nginx
+map $uri $expense_log_path {
+    default $uri;
+    ~*^/quote/ /quote/[REDACTED];
+}
+log_format expense_private '$remote_addr [$time_local] "$request_method $expense_log_path $server_protocol" $status $body_bytes_sent $request_time';
+```
+
+Select `access_log /var/log/nginx/expense-access.log expense_private;` in the
+appropriate server block. Do not also log `$request`, `$request_uri`, `$args` or
+`$http_referer` for this service. Check inherited and secondary access logs too.
+Nginx error logs have a separate format and may include request URLs: review that
+sink and any tracing/error collection, and use an appropriate suppression or
+sanitization policy for quote traffic. Validate with a synthetic link through your
+actual proxy, including failed requests and PDF downloads, before relying on it.
+These examples are guidance, not an automatic deployment configuration change.
+
+Anonymous discovery exposes only product/API compatibility and setup bootstrap
+information. Authenticated users retain the workspace information they need.
+Source, licence and About pages remain accessible; this is not a claim that the
+software or its version cannot be identified by other means.

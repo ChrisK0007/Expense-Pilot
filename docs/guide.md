@@ -1,6 +1,6 @@
 # User guide and operations
 
-This branch documents **stable 1.0.6**. For fresh installs and setup/AI/backup controls, start with [installation and configuration](public-release.md).
+This branch documents **stable 1.0.7**. Start with [installation and configuration](public-release.md) or [what changed in 1.0.7](release-notes/1.0.7.md).
 
 For release changes, see [the changelog](CHANGELOG.md); for help, see [support](../SUPPORT.md). The [documentation index](README.md) links to setup, bank feeds and release maintenance.
 
@@ -100,7 +100,7 @@ When a tested image is published, use the normal Unraid Docker update controls t
 Do not run this at the same time as the Unraid template installation. Add this line to your generated `.env`:
 
 ```text
-IMAGE=ghcr.io/chrisk0007/expense-pilot:1.0.6
+IMAGE=ghcr.io/chrisk0007/expense-pilot:1.0.7
 ```
 
 Then:
@@ -158,7 +158,7 @@ The host script discovers the container’s actual `/data` mount, stops it if ru
 
 ## Billing and your own email
 
-1. Open **Settings → Business profile & branding**. Enter your trading name, ABN, contact details, payment instructions and default terms. Enable GST only if your business is registered. A logo and brand colour are supported. Invoice and quote numbering have separate configurable prefixes.
+1. Open **Settings → Business profile & branding**. Enter your trading name, ABN, contact details and default terms. Set payment instructions under **Invoice & quote defaults**. Enable GST only if your business is registered. A logo and brand colour are supported. Invoice and quote numbering have separate configurable prefixes.
 2. Open **Settings → Email delivery (SMTP)**. Enter your provider's SMTP hostname, port, username, password/app password, sender name/address and optional reply-to address. Choose STARTTLS (usually port 587) or SSL/TLS (usually port 465). Save, then use **Send test email** to send one message to your saved sender address.
 3. Add billing contacts in **Clients**. Client payment terms are applied to new invoices.
 4. Choose **Invoices → New invoice** or **Quotes → New quote**. Add line items, quantities, rates, discounts and GST treatment. Save a draft, inspect it and download the PDF.
@@ -206,9 +206,23 @@ cd /mnt/user/appdata/expense-pilot
 bash backup.sh /mnt/user/backups/expense-pilot
 ```
 
-Use **Docker → Check for Updates → Update** for `expense-pilot`. Keep the same repository, port and `/data` mapping. Refresh your browser after the update and confirm the version in Settings matches the selected stable image (currently **1.0.6**).
+Use **Docker → Check for Updates → Update** for `expense-pilot`. Keep the same repository, port and `/data` mapping. Refresh your browser after the update and confirm the version in Settings matches the selected stable image (currently **1.0.7**).
 
 New database tables are created automatically on startup. Existing users, expenses, trips, receipts, setup configuration and session key are preserved. No additional container variables are required for billing or email: configure them inside the app. Existing source copies on appdata do not need replacing for the registry-image installation; pull the image through Unraid.
+
+### Review recurring charges, transfers and invoices
+
+- In **Expenses → Recurring expenses**, set a merchant, bank account, repeat interval, expected amount and expense allocations. Review due payments against posted charges. The posted amount is used and an existing matching purchase is linked when available. A payment awaiting a charge stays outside your expense totals.
+- In **Bank accounts → Transfers**, select the outgoing and incoming transactions for a transfer or card repayment. Both must be posted AUD entries on different accounts for the same amount. You can unpair them from the same screen.
+- From a reviewed business expense, choose **Bill to client**. In the client’s draft invoice, choose **Add billable expense**. The line stays linked to the expense and is reserved to one invoice.
+
+### Review overnight deductions and annual handover
+
+Open **Spending & allowances** on an overnight trip. Choose an Australian locality or overseas country and confirm the salary band for the ATO lookup. Overseas meal rates are shown as daily amounts. Partial overseas meal days require review. The ATO amount is a record-keeping reference when a qualifying employer allowance covers the expense. Confirm the supported actual costs to include them in the forecast. Changes to reviewed trip spending require another confirmation.
+
+For employment trips, enter the employer and choose the ATO salary band directly, or enter annual salary excluding allowances to find it. Save the band as the default for that employer and financial year. New trips can reuse it, with a trip-specific override. A reviewed payslip with an explicitly stated annual base salary can suggest the band. Previously saved trip comparisons retain their recorded band.
+
+In **Reports → Annual handover**, save the figures reviewed with your tax agent. Later changes to recorded amounts and tracked records appear against the last saved revision. Download the handover ZIP for the current registers and saved revision history.
 
 ### Feature comparison and current boundaries
 
@@ -253,9 +267,33 @@ This is the container-list icon. Your invoice business logo is separately set in
 
 See [architecture and backups](architecture.md) for development commands, numbered migrations, custom backup mounts and restore guidance. Run installation commands from the repository root.
 
+## Vehicles
+
+**Drives** opens when you select **Vehicles**. Choose a day to review, classify, merge or split journeys. Use **Log journey** to add a drive manually. Open **Journey history** to search across dates, vehicles and workspaces.
+
+**Vehicle details & costs** contains vehicle profiles, odometer logs, fuel and linked vehicle expenses. Under **Reports**, download a mileage PDF for a selected vehicle and period, export journeys as CSV or compare logbook and cents-per-kilometre estimates.
+
+### Vehicle running costs
+
+Open **Vehicles → Vehicle details & costs → Running costs** on a vehicle. Set the report dates or download the expense and fuel rows to CSV. Use **Add fuel** to create an expense with fill-up details, or choose **Record as a fuel fill-up** while reviewing a vehicle receipt in Inbox or editing the expense. Receipt AI suggests the printed litres and purchase time. Expense Pilot estimates the odometer from the last actual reading in the vehicle’s **Odometer log** and synced drives up to the fill-up. Check the values, enter the fuel-only amount and choose **Full** or **Partial**. Use a dashboard reading when drive timing is ambiguous. Enter the fill-up time in your workspace timezone when the receipt time is unavailable or needs adjusting.
+
+Running costs use the recorded unreimbursed expense amounts, excluding purchase costs, parking and tolls. Set a cost type such as Servicing under **Vehicles → Reports → Compare vehicle methods → Cost settings**. Cost per kilometre uses expenses between the first and last measured odometer dates shown on the report. Fuel economy uses complete full-to-full intervals and includes the intervening partial fill-ups.
+
+## Online quote acceptance
+
+Set the client-accessible HTTPS address in **Settings → User access** and configure **Email delivery**. Open a current quote, select **Email quote** (or **Issue & email**) and leave the online acceptance link selected. The client can review the quote, download its PDF and accept it by entering their name and confirming authorisation. An unaccepted link expires at the end of the quote’s validity date in your workspace timezone. After acceptance the link remains available until you convert the quote to an invoice. Sending a new link replaces the previous one, and **Disable acceptance link** removes client access.
+
+Open the quote to review the recorded name, time and contact email. The notification bell shows recent acceptances. Enable quote-acceptance emails in notification settings if you want an email alert. Select **Convert to invoice** to create a draft invoice for review. The draft uses your default invoice payment instructions if the quote has none. To remove an accepted quote, open it and select **Delete quote**. This removes the acceptance and invalidates the client link.
+
+## Overview year comparison
+
+Choose **Allocated expenses**, **Business expenses**, **Employment expenses**, **Business income** or **Employment income** under **Show**. The same measure appears in the chart and **View monthly figures**. Financial years run from July to June, and Year to date compares the same elapsed period in each year.
+
+Expense charts use the saved business and employment shares. Personal, reimbursed and overnight costs are excluded. Recorded invoice receipts exclude GST. Employment pay appears in the month of payment. Annual income statements are listed separately in the financial-year full-year view.
+
 ## Billing navigation, reminders and deleting expenses
 
-Invoices, Quotes, Clients and Recurring invoices share a top navigation bar. Services & prices and Billable time also use that menu. Choose Invoices or Quotes to return to a document list. Email settings opens the message templates/signature, SMTP delivery and reminder settings. Document notes and payment instructions remain under Invoice & quote defaults.
+Invoices, Quotes, Clients and Recurring invoices share a top navigation bar. Services & prices and Billable time also use that menu. Choose Invoices or Quotes to return to a document list. Email settings opens the message templates/signature, SMTP delivery and reminder settings. Set document notes and default payment instructions under **Invoice & quote defaults**. When editing an invoice, select **Use default payment instructions** to replace that invoice’s saved instructions.
 
 The owner can switch automatic reminders on or off while creating an invoice or directly in any invoice’s details. The preference is saved for drafts, issued invoices and recurring-generated invoices. Editing or duplicating a draft preserves it. When making a recurring schedule, select whether its generated invoices allow reminders; each generated invoice can then be changed individually.
 
@@ -266,16 +304,30 @@ Deleting a saved expense now also deletes its attached receipt, saved draft, ext
 
 ## Invoice numbers and custom reminders
 
-In v1.0.2, leave **Invoice number (optional)** blank when creating an invoice to assign it automatically, or enter a unique number. For an existing invoice, use **Edit invoice number** in its details; draft editing also includes the number. Use up to 50 letters, numbers, spaces, full stops, underscores or hyphens. Numbers cannot duplicate an existing invoice or quote, even with different capitalisation. Payments and line items stay linked. Already sent emails and downloaded PDFs retain their old number; new previews and downloads use the new one. Resolve any pending or uncertain email before renumbering.
+On a new invoice, choose the client before saving. The selection sets the billing contact and payment terms. If you recover a draft saved before this change, confirm its client again.
+
+Leave **Invoice number (optional)** blank to use the sequence. New automatic numbers follow the highest issued numeric invoice number, skipping numbers reserved by saved drafts. Removing an issued invoice keeps its place in the sequence. A discarded draft can release its number if the sequence has not advanced past it. Issuing a higher numeric manual invoice moves the sequence forward. Existing saved drafts keep their assigned number.
+
+A manual number uses the invoice prefix from the business profile, typically `INV-`. Enter `250` or `INV-250` to save `INV-250` with the default prefix. Use up to 50 characters including the prefix. If you edit an issued invoice, review and reissue it before sending another copy.
+
+When recording a payment, check **Payment receipt preview**. It updates using the entered amount, date, and reference alongside earlier payments. Open the full PDF to review all pages. On a manual invoice, quote, receipt, reminder, or statement email, **Email preview** updates with the message, sender, recipient, BCC, signature, and attachments. Check the PDF alongside the message before sending.
 
 Open an invoice's **Reminder options** to set a custom schedule and individual subject/message templates for before/on-due, overdue and manual reminders. Insert fields and preview the message using that invoice's values. Turn an override off to follow the latest shared settings. The shared signature remains included and automatic sending must still be enabled in Settings. Duplicates and newly created recurring schedules copy the invoice's reminder choices; each resulting invoice can be customised independently. Renumbering does not resend a reminder already attempted for the same due date and day.
 
 Trust only the actual forwarding proxy addresses. Do not trust an entire Docker subnet just because the proxy is on it. A trusted proxy must replace or append the real client address in `X-Forwarded-For`. If Docker NAT makes direct clients and the tunnel appear as the same gateway IP, first restrict the app port to the proxy or use a dedicated proxy network; trusting that gateway while allowing direct connections would let those clients forge their address. Leave `TRUSTED_PROXIES` blank until the forwarding path is verified.
 
 
+## Saved merchants and payees
+
+Open **Expenses → Saved merchants** to search names from existing expenses. Use **Add expense** beside a merchant to start with its name filled in. The expense and Inbox forms also suggest saved names as you type, and recognised receipt or bank names use the preferred spelling.
+
+Use **Edit names** to set a preferred name or add a bank or receipt description as an alternate. Existing expenses under an alternate name then group under the preferred name in **Reports → Group by → Merchant / payee**. Source descriptions and receipt originals remain available.
+
 ## Document inbox and payslips
 
 Use **Document inbox → Capture documents**, or **Employment income → Upload payslip / statement**. JPEG, PNG, WebP and PDFs (up to 8 pages) use the existing 12 MB upload limit. Select the document type if known. Uploading and reading only create drafts.
+
+All unfiled documents appear in one Inbox list. **Save changes** keeps your edits with the original in the Inbox. Use **Save expense**, **Save employment income** or **Save home-office bill** to file the document. On a desktop, hover over the preview to magnify small print. The inline arrows turn PDF pages beside the form, and the full preview remains available.
 
 Review a payslip’s employer, payment date, gross taxable pay and PAYG tax withheld. Use this pay’s amounts, not YTD or net pay, and exclude employer super. Missing or ambiguous figures stay blank. Confirm the amounts in AUD before saving. The original can be viewed from Employment income. Use an annual income statement instead of payslips for the same pay; select its tax year ending 30 June. Existing overlapping records must be reviewed first. Legacy manual totals may need their type updated before importing more pay. Duplicate detection uses the entered employer name; check differently spelled employer names yourself.
 
