@@ -1,3 +1,9 @@
+# 1.0.7-beta.22
+
+- With Expense Pilot iOS build 30, share an original receipt photo or PDF directly to the server Receipt Inbox on a supported HTTPS connection.
+- Device grants only allow Inbox uploads and expire after 24 hours. Safe retries avoid duplicate receipts. If direct upload is unavailable, use the existing staged import.
+- No new database migrations. Test on a separate beta instance before using direct upload with live receipts.
+
 # 1.0.7-beta.21
 
 - Review overnight trips day by day with out-of-pocket spending, travel allowances and ATO reasonable amounts shown separately.
