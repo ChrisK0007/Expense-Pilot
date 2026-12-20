@@ -4,6 +4,10 @@ def editable(doc):
     from billing import fail, one
     if doc['kind']=='invoice' and doc['paid_cents']>0 and doc['balance_cents']<=0:
         fail('Paid invoices cannot be edited. Reverse an incorrect payment record first.',409)
+    if doc['kind'] == 'quote' and one(
+        'SELECT 1 FROM billing_quote_acceptance WHERE document_id=? AND accepted_at IS NOT NULL', (doc['id'],)
+    ):
+        fail('An online-accepted quote is locked. Duplicate it to prepare a revised quote.',409)
     if doc['state'] in ('void','converted'):
         fail('Void or converted documents cannot be edited.',409)
     if one("SELECT id FROM billing_outbox WHERE document_id=? AND state IN ('sending','unknown')",(doc['id'],)):
@@ -11,6 +15,8 @@ def editable(doc):
 
 
 def remember(doc):
+    from document_views import revoke
+    revoke(doc['id'])
     from billing import db, g, json, now
     db().execute('INSERT INTO billing_revision_history(document_id,version,user_id,previous,changed_at) VALUES (?,?,?,?,?)',
                  (doc['id'],doc['version'],g.user['id'],json.dumps(doc),now()))

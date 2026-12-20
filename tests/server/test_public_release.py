@@ -21,6 +21,19 @@ class PublicReleaseTest(unittest.TestCase):
     login = base.AppTest.login
     expense = base.AppTest.expense
 
+    def test_release_summary_is_claimed_once_per_account(self):
+        preview = self.owner.get('/api/release-notes').json
+        self.assertTrue(preview['changes'])
+        self.assertFalse(preview['first'])
+        self.assertFalse(self.call(self.owner, 'release-notes', {}).json['first'])
+        with app.app_context():
+            db().execute('DELETE FROM release_notice_seen')
+            db().commit()
+        self.assertTrue(self.call(self.owner, 'release-notes', {}).json['first'])
+        self.assertFalse(self.call(self.owner, 'release-notes', {}).json['first'])
+        self.assertTrue(self.call(self.agent, 'release-notes', {}).json['first'])
+        self.assertEqual(self.owner.get('/api/release-notes').json['changes'], preview['changes'])
+
     def upload(self, ref):
         data = io.BytesIO(); Image.new('RGB', (20, 20), 'blue').save(data, 'PNG'); data.seek(0)
         return self.owner.post('/api/receipts', data={'file': (data, 'test.png'), 'client_ref': ref}, headers={'X-CSRF-Token': self.owner.get('/api/session').json['csrf']})
@@ -124,18 +137,18 @@ class PublicReleaseTest(unittest.TestCase):
     def test_account_deletion_requires_reauth_and_removes_workspace(self):
         self.expense(self.owner); rid = self.upload(str(uuid.uuid4())).json['id']
         old_id = self.owner.get('/api/session').json['user']['id']
-        old_instance = self.owner.get('/api/server-info').json['instance_id']
+        old_instance = self.owner.get('/api/session').json['instance_id']
         self.assertEqual(self.call(self.owner, 'account', {'password': 'Owner-password-123'}, 'DELETE').status_code, 400)
         result = self.call(self.owner, 'account', {'password': 'Owner-password-123', 'confirmation': 'DELETE WORKSPACE'}, 'DELETE')
         self.assertEqual(result.status_code, 200, result.json)
         self.assertTrue(self.owner.get('/api/session').json['setup'])
-        self.assertNotEqual(self.owner.get('/api/server-info').json['instance_id'], old_instance)
         self.assertEqual(self.agent.get('/api/expenses').status_code, 401)
         from app import DATA
         self.assertFalse((DATA/'receipts'/rid).exists())
         self.call(self.owner, 'setup', dict(token=os.environ['SETUP_TOKEN'], name='New owner', email='new@example.test', password='Owner-password-123'))
         self.login(self.owner, 'new@example.test', 'Owner-password-123')
         self.assertGreater(self.owner.get('/api/session').json['user']['id'], old_id)
+        self.assertNotEqual(self.owner.get('/api/session').json['instance_id'], old_instance)
 
     def test_tax_agent_can_delete_own_read_only_account(self):
         self.expense(self.owner)

@@ -23,6 +23,7 @@ def import_preview():
 @auth('owner','tax_agent')
 def bank_import():
     from app import HTTPException, audit, csv_rows, datetime, db, fail, hashlib, json, jsonify, money, one, record_user_id, request, textval
+    from merchant_directory import remember
     f=request.files.get('file')
     if not f: fail('Choose a CSV file.')
     data=csv_rows(f)
@@ -43,10 +44,14 @@ def bank_import():
         amount=-amount if mode=='negative' else amount
         if amount<=0: skipped+=1;continue
         canonical=json.dumps([aid,when,merchant,amount]);seen[canonical]=seen.get(canonical,0)+1;key=hashlib.sha256((canonical+'|'+str(seen[canonical])).encode()).hexdigest();parsed.append((when,merchant,amount,key))
+    uid=record_user_id()
+    db().execute('BEGIN IMMEDIATE')
     added=duplicate=0
     for when,merchant,amount,key in parsed:
-        c=db().execute("INSERT OR IGNORE INTO expenses(user_id,date,merchant,amount_cents,scope,category,percent,account_id,import_key) VALUES (?,?,?,?,'personal','Uncategorised',0,?,?)",(record_user_id(),when,merchant,amount,aid,key))
-        if c.rowcount: added+=1
+        c=db().execute("INSERT OR IGNORE INTO expenses(user_id,date,merchant,amount_cents,scope,category,percent,account_id,import_key) VALUES (?,?,?,?,'personal','Uncategorised',0,?,?)",(uid,when,merchant,amount,aid,key))
+        if c.rowcount:
+            remember(db(),uid,merchant)
+            added+=1
         else: duplicate+=1
     audit('bank CSV imported',json.dumps({'account':aid,'added':added,'duplicates':duplicate,'credits_skipped':skipped}));db().commit();return jsonify(added=added,duplicates=duplicate,credits_skipped=skipped)
 
@@ -65,7 +70,7 @@ def export():
         from app import fail
         fail('Choose a valid expense ledger.')
     if ledger!='all': data=[e for e in data if is_overnight(e)==(ledger=='overnight')]
-    out=io.StringIO();writer=csv.writer(out);writer.writerow(['ID','Date','Person','Merchant','Scope','Category','Amount AUD','Use %','Reimbursed','Allocated amount AUD (not tax determination)','Status','Overnight location','Meal','Receipt ID','Notes','Vehicle','Vehicle registration','Employment %','Business %','Personal %','Employment allocation AUD','Business allocation AUD'])
+    out=io.StringIO();writer=csv.writer(out);writer.writerow(['ID','Date','Person','Merchant','Scope','Category','Amount AUD','Use %','Reimbursed','Allocated amount AUD (not tax determination)','Status','Overnight location','Meal','Receipt ID','Notes','Vehicle','Vehicle registration','Employment %','Business %','Personal %','Employment allocation AUD','Business allocation AUD','Currency conversion snapshot (JSON)'])
     def safe(v):
         s=str(v or '')
         return "'"+s if s.lstrip().startswith(('=','+','-','@','\t','\r')) else s
@@ -73,7 +78,7 @@ def export():
     for e in [part for original in data for part in components(original)]:
         vehicle_record=one('SELECT name,registration FROM vehicles WHERE id=?',(e.get('vehicle_id'),)) or {}
         work,business=allocations(e);wp,bp=percentages(e);alloc=Decimal(work+business)/100
-        writer.writerow([e['id'],date.fromisoformat(e['date']).strftime('%d/%m/%Y'),safe(e['owner']),safe(e['merchant']),e['scope'],safe(__import__('category_labels').label(e['category'])),f"{e['amount_cents']/100:.2f}",e['percent'],e['reimbursed'],f'{alloc:.2f}',e['status'],safe(e['location']),e['meal'],e['receipt_id'],safe(e['notes']),safe(vehicle_record.get('name','')),safe(vehicle_record.get('registration','')),wp,bp,100-wp-bp,f'{work/100:.2f}',f'{business/100:.2f}'])
+        writer.writerow([e['id'],date.fromisoformat(e['date']).strftime('%d/%m/%Y'),safe(e['owner']),safe(e['merchant']),e['scope'],safe(__import__('category_labels').label(e['category'])),f"{e['amount_cents']/100:.2f}",e['percent'],e['reimbursed'],f'{alloc:.2f}',e['status'],safe(e['location']),e['meal'],e['receipt_id'],safe(e['notes']),safe(vehicle_record.get('name','')),safe(vehicle_record.get('registration','')),wp,bp,100-wp-bp,f'{work/100:.2f}',f'{business/100:.2f}',safe(e.get('fx_json',''))])
     return send_file(io.BytesIO(out.getvalue().encode('utf-8-sig')),mimetype='text/csv',as_attachment=True,download_name='expense-pilot-expenses.csv')
 
 
@@ -110,8 +115,9 @@ def edit_employment(eid):
         d=request.get_json() or {}
         if 'version' in d and d['version']!=existing['version']: fail('Income changed. Reopen it before saving.',409)
         values=employment_values(d);meta=income_documents.metadata(d,existing)
+        annual_base = income_documents.annual_base_cents(d, meta[0], existing)
         income_documents.check_overlap(values,meta,eid)
-        db().execute('UPDATE employment_income SET date=?,employer=?,gross_cents=?,withheld_cents=?,notes=?,record_kind=?,period_start=?,period_end=?,version=version+1 WHERE id=?',values+meta+(eid,))
+        db().execute('UPDATE employment_income SET date=?,employer=?,gross_cents=?,withheld_cents=?,notes=?,record_kind=?,period_start=?,period_end=?,annual_base_cents=?,version=version+1 WHERE id=?',values+meta+(annual_base,eid,))
     audit('employment income updated',eid);db().commit();return jsonify(ok=True)
 
 
@@ -141,13 +147,16 @@ def tax_forecast(year):
         gst=rounded(Decimal(payment['gst_cents'])*after/payment['total_cents'])-rounded(Decimal(payment['gst_cents'])*before/payment['total_cents'])
         if start<=payment['date']<=end: business_income+=payment['amount_cents']-gst
     expenses=rows("SELECT e.* FROM expenses e JOIN users u ON u.id=e.user_id WHERE e.date BETWEEN ? AND ? AND e.status='ready' AND e.scope!='personal' AND e.reimbursed=0 AND (e.scope='business' OR u.role='owner')",(start,end))
-    from overnights import is_overnight
+    from overnights import is_overnight, reviewed_totals
     overnight_expenses=[e for e in expenses if is_overnight(e)]
     from expense_workflows import components
     capitalised={r['expense_id'] for r in rows('SELECT expense_id FROM equipment_assets WHERE expense_id IS NOT NULL')}
     expenses=[part for e in expenses if not is_overnight(e) and e['id'] not in capitalised for part in components(e)]
     from home_office import forecast_adjustments
     home_office,work_deductions,business_deductions=forecast_adjustments(year,expenses)
+    overnight_claim=reviewed_totals(year,rows("SELECT * FROM trips WHERE end>=? AND start<=? AND comparison_json!='{}'",(start,end)))
+    work_deductions+=overnight_claim['work']
+    business_deductions+=overnight_claim['business']
     salary['gross']+=home_office['allowance_income_cents']
     unreviewed=one("SELECT COUNT(*) n FROM expenses WHERE date BETWEEN ? AND ? AND scope!='personal' AND status='review' AND trip_id IS NULL AND meal='' AND category!='Meals'",(start,end))['n']
     import workspace_time
@@ -167,4 +176,4 @@ def tax_forecast(year):
     profit=forecast['business_income_cents']-forecast['business_deductions_cents']+(settings.get('gst_credits') or 0)
     taxable=forecast['salary_cents']+max(0,profit)-forecast['work_deductions_cents']+(settings.get('other_income') or 0)-(settings.get('other_deductions') or 0)
     result=estimate(taxable,year,forecast['withheld_cents'],settings.get('instalments') or 0,settings.get('medicare_override'),settings.get('other_tax') or 0,settings.get('set_aside') or 0)
-    return jsonify(year=year,start=start,end=end,settings=settings,equipment=equipment_details,recorded=dict(salary_cents=salary['gross'],withheld_cents=salary['withheld'],business_income_cents=business_income,business_deductions_cents=business_deductions,work_deductions_cents=work_deductions,overnight_work_cents=sum(allocations(e)[0] for e in overnight_expenses),overnight_business_cents=sum(allocations(e)[1] for e in overnight_expenses)),forecast=forecast,estimate=result,business_loss_cents=max(0,-profit),unreviewed=unreviewed,projection_factor=float(factor),as_of=current.isoformat(),home_office=dict(status=home_office['status'],method=home_office['settings']['method'],active=home_office['active'],hourly=home_office['hourly'] if home_office['active'] and home_office['settings']['method']=='fixed' else dict(work=0,business=0),allowance_income_cents=home_office['allowance_income_cents']))
+    return jsonify(year=year,start=start,end=end,settings=settings,equipment=equipment_details,recorded=dict(salary_cents=salary['gross'],withheld_cents=salary['withheld'],business_income_cents=business_income,business_deductions_cents=business_deductions,work_deductions_cents=work_deductions,overnight_work_cents=sum(allocations(e)[0] for e in overnight_expenses),overnight_business_cents=sum(allocations(e)[1] for e in overnight_expenses)),forecast=forecast,estimate=result,business_loss_cents=max(0,-profit),unreviewed=unreviewed,overnight_claim=overnight_claim,projection_factor=float(factor),as_of=current.isoformat(),home_office=dict(status=home_office['status'],method=home_office['settings']['method'],active=home_office['active'],hourly=home_office['hourly'] if home_office['active'] and home_office['settings']['method']=='fixed' else dict(work=0,business=0),allowance_income_cents=home_office['allowance_income_cents']))

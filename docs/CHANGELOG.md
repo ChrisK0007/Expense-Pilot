@@ -1,6 +1,6 @@
 # Changelog
 
-Stable Docker release history starts at **v1.0**, listed in release order. The current stable image is **v1.0.6**. The iPhone app is versioned separately and remains in testing.
+Stable Docker release history starts at **v1.0**, listed in release order. The current stable image is **v1.0.7**. The iPhone app is versioned separately and remains in testing.
 
 Prerelease changes are recorded separately in the [beta changelog](beta-changelog.md).
 
@@ -80,3 +80,13 @@ Promotes the complete tested 1.0.6-beta.1–beta.19 series to stable.
 - Update the SQLite runtime and audited dependencies, preserving matching source archives and licence downloads.
 
 Back up the complete data directory before upgrading. Startup applies migrations m020–m028 from stable 1.0.5; beta.19 already has these migrations. Keep the existing `/data` mount. After upgrading from stable 1.0.5, select the financial years to share with existing tax agents. Rollback requires the matching previous image and backup. The optional iPhone app is not updated by this release.
+
+## v1.0.7 — Overnight review, invoicing and vehicle workflows (2026-12-20)
+
+- Review actual overnight spending, employer allowances and ATO evidence benchmarks by day. Reference amounts never replace or cap actual expenses. Record domestic and overseas costs, including reviewed currency conversions.
+- Save invoice drafts without losing their PDF preview and issue from the same view. Newly issued invoices have no red DUE badge; OVERDUE and PAID IN FULL remain. First interactive online-view alerts for quotes and invoices are optional.
+- Use one Vehicles workspace for drives, vehicles, running costs and reports; review fuel receipt and odometer information. Work with one receipt Inbox and saved merchants.
+- Track equipment receipt/evidence changes separately from deduction changes in annual handovers. PDF readers preserve originals and respect copying restrictions.
+- Web password recovery requires a verified mailbox, enrolled second factor and configured mail delivery. The owner can initiate a tax-agent reset without removing the agent’s own security controls. Terminal recovery remains available.
+
+See [installation, migration and rollback](release-notes/1.0.7.md).

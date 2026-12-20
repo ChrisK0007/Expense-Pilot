@@ -66,6 +66,27 @@ class BillingTest(unittest.TestCase):
         self.assertEqual(result.status_code, 200, result.json)
         return data
 
+    def test_invoice_recipient_selects_department_and_keeps_issued_snapshot(self):
+        client = dict(name='Example Client', email='office@example.test', phone='07 5555 0100',
+                      contacts=[dict(name='Training Accounts', department='Training', email='training@example.test',
+                                     phone='07 5555 0101', is_default=True),
+                                dict(name='Ops Accounts', department='Operations', email='ops@example.test')])
+        saved = self.call(self.owner, f'billing/clients/{self.cid}', client, 'PUT')
+        self.assertEqual(saved.status_code, 200, saved.json)
+        current = self.owner.get('/api/billing/clients').json[0]
+        self.assertEqual(current['phone'], client['phone'])
+        default, operations = current['contacts']
+        self.assertEqual(default['phone'], '07 5555 0101')
+        self.assertEqual(self.create()['client']['email'], 'training@example.test')
+        invoice = self.issue(self.create(billing_contact_id=operations['id']))
+        self.assertEqual(invoice['client']['department'], 'Operations')
+        operations.update(email='new-ops@example.test', is_default=False)
+        default['is_default'] = True
+        self.assertEqual(self.call(self.owner, f'billing/clients/{self.cid}', {**client, 'contacts': [default, operations]}, 'PUT').status_code, 200)
+        path = f"/api/billing/documents/{invoice['id']}/email-draft"
+        self.assertEqual(self.owner.get(path).json['recipient'], 'ops@example.test')
+        self.assertEqual(self.create(billing_contact_id=operations['id'])['client']['email'], 'new-ops@example.test')
+
     def test_separate_wording_defaults_and_existing_document_retention(self):
         legacy = self.create()
         self.assertEqual(legacy['notes'], 'Thank you for your business.')
@@ -76,6 +97,11 @@ class BillingTest(unittest.TestCase):
                       invoice_email_subject='Invoice {number}', invoice_email_body='Pay by {due_date}',
                       quote_email_subject='Quote {number}', quote_email_body='Accept by {due_date}')
         self.assertEqual(self.call(self.owner, 'billing/document-defaults', values, 'PUT').status_code, 200)
+        settings = self.owner.get('/api/billing/settings').json
+        self.assertEqual(settings['business']['payment_details'], values['invoice_payment_details'])
+        edit = {key: legacy[key] for key in ('version', 'client_id', 'issue_date', 'due_date', 'tax_mode', 'lines', 'notes')}
+        self.assertEqual(self.call(self.owner, f"billing/documents/{legacy['id']}", edit, 'PUT').status_code, 200)
+        self.assertEqual(self.get(legacy['id'])['payment_details'], 'Example bank details')
         self.assertEqual(self.get(legacy['id'])['notes'], legacy['notes'])
         invoice, quote = self.create(), self.create(kind='quote')
         self.assertEqual(invoice['notes'], 'Invoice terms')
@@ -144,7 +170,7 @@ class BillingTest(unittest.TestCase):
         data = dict(client_id=self.cid, issue_date=self.today, due_date='not-a-date', lines=[])
         self.assertEqual(self.call(self.owner, 'billing/documents', data).status_code, 400)
 
-    def test_numbering_unique_and_reuses_deleted_invoice(self):
+    def test_numbering_unique_and_releases_unissued_draft_number(self):
         first = self.create()
         second = self.create(kind='quote')
         self.assertEqual(first['number'], 'INV-0001')
@@ -160,7 +186,7 @@ class BillingTest(unittest.TestCase):
         self.assertEqual(saved['business']['name'], 'Example Flight Testing')
         self.assertEqual(saved['client']['name'], 'Example Client')
 
-    def test_deleted_issued_and_void_invoice_numbers_become_reusable(self):
+    def test_deleted_issued_and_void_invoice_numbers_are_skipped(self):
         for state in ('issued', 'void'):
             with self.subTest(state=state):
                 doc = self.issue(self.create())
@@ -175,7 +201,7 @@ class BillingTest(unittest.TestCase):
                 with app.app_context():
                     record = db().execute("SELECT entity FROM audit WHERE action='invoice deleted' ORDER BY id DESC LIMIT 1").fetchone()
                     self.assertIn(doc['number'], record['entity'])
-        self.assertEqual(self.create()['number'], 'INV-0001')
+        self.assertEqual(self.create()['number'], 'INV-0003')
 
     @patch('billing.smtplib.SMTP_SSL')
     def test_delete_paid_invoice_cleans_history_and_updates_income(self, smtp):
@@ -288,7 +314,7 @@ class BillingTest(unittest.TestCase):
     def test_business_name_in_authenticated_session(self):
         for client in (self.owner,):
             self.assertEqual(client.get('/api/session').json['business_name'], 'Example Flight Testing')
-        self.assertEqual(app.test_client().get('/api/session').json['business_name'], '')
+        self.assertNotIn('business_name', app.test_client().get('/api/session').json)
 
     def test_stale_draft_update_does_not_overwrite(self):
         doc = self.create()
@@ -298,6 +324,9 @@ class BillingTest(unittest.TestCase):
 
     def test_quote_conversion_and_duplicate_guard(self):
         quote = self.issue(self.create(kind='quote'))
+        self.assertEqual(quote['payment_details'], '')
+        self.assertEqual(self.call(self.owner, 'billing/document-defaults',
+                                   {'invoice_payment_details': 'Quote conversion instructions'}, 'PUT').status_code, 200)
         self.assertEqual(self.action(quote, 'convert').status_code, 409)
         self.assertEqual(self.action(quote, 'accepted').status_code, 200)
         quote = self.get(quote['id'])
@@ -306,6 +335,10 @@ class BillingTest(unittest.TestCase):
         invoice = self.get(response.json['id'])
         self.assertEqual(invoice['kind'], 'invoice')
         self.assertEqual(invoice['total_cents'], quote['total_cents'])
+        self.assertEqual(invoice['payment_details'], 'Quote conversion instructions')
+        from pypdf import PdfReader
+        pdf = self.owner.get(f"/api/billing/documents/{invoice['id']}/pdf")
+        self.assertIn('Quote conversion instructions', PdfReader(io.BytesIO(pdf.data)).pages[0].extract_text())
         self.assertEqual(self.action(quote, 'convert').status_code, 409)
         self.assertEqual(self.call(self.owner, f"billing/documents/{invoice['id']}", {'version':invoice['version']}, 'DELETE').status_code, 200)
         self.assertEqual(self.get(quote['id'])['state'], 'accepted')

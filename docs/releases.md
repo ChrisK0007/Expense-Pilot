@@ -2,20 +2,20 @@
 
 | Channel | Git branch | Docker image | Current version |
 | --- | --- | --- | --- |
-| Stable | `main` | `ghcr.io/chrisk0007/expense-pilot:latest` | `1.0.6` |
-| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | `1.0.7-beta.17` |
+| Stable | `main` | `ghcr.io/chrisk0007/expense-pilot:latest` | `1.0.7` |
+| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | [Current numbered beta](https://github.com/ChrisK0007/Expense-Pilot/blob/beta/docs/releases.md) |
 
 The Docker server and web interface are released independently of the optional iPhone app, which remains in testing. See the [stable changelog](CHANGELOG.md) for shipped changes and [GitHub Releases](https://github.com/ChrisK0007/Expense-Pilot/releases) for stable release downloads.
 
 ## Choose a matching image and guide
 
-Use the [stable setup guide](https://github.com/ChrisK0007/Expense-Pilot/blob/main/docs/public-release.md) and main-branch Unraid template for production. Use the [beta setup guide](https://github.com/ChrisK0007/Expense-Pilot/blob/beta/docs/public-release.md) and beta template for testing. Setup tokens are optional and AI is configured in the application. Prerelease changes are recorded in the [beta changelog](https://github.com/ChrisK0007/Expense-Pilot/blob/beta/docs/beta-changelog.md).
+Use the [stable setup guide](https://github.com/ChrisK0007/Expense-Pilot/blob/main/docs/public-release.md) and main-branch Unraid template for production. Use the [beta setup guide](https://github.com/ChrisK0007/Expense-Pilot/blob/beta/docs/public-release.md) and beta template for testing. Setup tokens are optional and AI is configured in the application. Prerelease changes are recorded in the [beta changelog](beta-changelog.md).
 
 `latest` follows approved stable releases. A numbered tag pins a published release. Each published image also has a commit-derived `sha-` tag. Do not change the contents of a numbered release tag after publication.
 
 ## Run stable and beta separately
 
-For normal existing stable use, keep `ghcr.io/chrisk0007/expense-pilot:latest` (or pin `:1.0.6`). On Unraid use **Docker → Check for Updates → Update**, then refresh the browser and check the version in Settings. Preserve the `/data` mapping and deployment settings.
+For normal existing stable use, keep `ghcr.io/chrisk0007/expense-pilot:latest` (or pin `:1.0.7`). On Unraid use **Docker → Check for Updates → Update**, then refresh the browser and check the version in Settings. Preserve the `/data` mapping and deployment settings.
 
 For testing, use the beta image with a different container name, host port and data directory. For example, use container `expense-pilot-beta`, host port `8787` mapped to container `8788`, and `/mnt/user/appdata/expense-pilot-beta/data` mapped to `/data`. First-run tokens are optional. Keep test email/reminders disabled unless deliberately testing delivery to addresses you control.
 
@@ -23,9 +23,21 @@ Never mount the same data directory into two running installations. Do not point
 
 ## Updates and rollback
 
+Back up the entire data directory, receipts, session key and deployment settings **before updating**. From stable 1.0.6, startup applies migrations m029–m043. From 1.0.7-beta.21 there are no new migrations. An older stable image must not be started against the upgraded database. To roll back, restore the matching pre-upgrade backup into a separate data directory and run its matching image. Never point two running containers at the same data.
+
 Back up each instance before upgrading. Startup runs numbered migrations; existing records and receipt paths are retained. An older image refuses a database containing newer migrations. Rollback therefore means restoring the matching older backup and image together, not only changing the image tag. Keep the current data volume intact until recovery is verified.
 
-Stable 1.0.0 → 1.0.1 adds migration m008 for PocketSmith. Stable 1.0.2 adds migrations m009–m019 from the beta series; do not downgrade its database directly to stable 1.0.1. Stable 1.0.6 adds migrations m020–m028; moving from 1.0.6-beta.19 to stable adds none. Existing tax agents must be assigned shared years after upgrading from stable 1.0.5. Check [backup architecture](architecture.md#backups) and the [full-backup guide](public-release.md#backup-and-restore).
+Beta 1.0.7-beta.16 requires a verified mailbox and enrolled two-factor authentication for web password recovery. Owners initiating an agent reset must also verify their own second factor. Accounts without an enrolled factor can use terminal recovery. This update adds no migration.
+
+Beta 1.0.7-beta.14 adds m042 for optional frozen currency conversions, correction history and public-rate caching. Existing amounts, allocations, receipt links and sessions are preserved. See [currency coverage and review](currency-conversion.md) and [manual overnight costs](manual-overnight-costs.md).
+
+Beta 1.0.7-beta.13 adds m039–m041 for password recovery, passive intrusion events and fuel odometer provenance. Existing fuel readings remain unknown, and existing sessions survive upgrade. Recovery requires a verified mailbox and configured SMTP; see [configuration and limitations](beta13-recovery-protection.md).
+
+Beta 1.0.7-beta.12 adds m038 for request quotas and email-verification proof. Existing accounts and sessions are preserved; existing email addresses are not automatically marked verified.
+
+Beta 1.0.7-beta.10 adds m036 for notification dismissals and m037 to expire previously converted quote links. Beta 1.0.7-beta.9 added m033 for fuel fill-ups, m034 for online quote acceptance and m035 for the invoice sequence. To roll back, restore the backup from before upgrading with its matching image.
+
+Stable 1.0.0 → 1.0.1 adds migration m008 for PocketSmith. Stable 1.0.2 adds migrations m009–m019 from the beta series; do not downgrade its database directly to stable 1.0.1. Stable 1.0.6 adds migrations m020–m028; moving from the historical 1.0.6-beta.19 to stable 1.0.6 adds none. Existing tax agents must be assigned shared years after upgrading from stable 1.0.5. Check [backup architecture](architecture.md#backups) and the [full-backup guide](public-release.md#backup-and-restore).
 
 ## Development and promotion
 
@@ -45,7 +57,7 @@ Beta builds reuse inline cache metadata from the published `:beta` image. This d
 
 Use this checklist for each release. Record results against the candidate version in its pull request or GitHub release; keep private data and diagnostics out of the repository.
 
-- [ ] Set the version, channel defaults and changelog together. Add `docs/release-notes/X.Y.Z.md` for a stable release; never replace an existing numbered image.
+- [ ] Set the version, channel defaults and changelog together. Add the in-app summary to `server/release-notes.json`. For a stable release, add `docs/release-notes/X.Y.Z.md`. Never replace an existing numbered image.
 - [ ] Pass `test-and-publish` on the current pull request. This covers dependency auditing, source archives, server tests, hardened startup and browser workflows.
 - [ ] Test a fresh installation using synthetic records and disconnected integrations. Check owner setup, receipt review, invoice PDFs, account permissions, restart persistence and source downloads.
 - [ ] Test an upgrade using a separate data directory. Restore a [full backup](public-release.md#backup-and-restore) into an empty destination and compare records, totals and receipt originals. Keep the original data and matching old image until recovery is confirmed.

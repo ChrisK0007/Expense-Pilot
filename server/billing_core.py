@@ -60,6 +60,11 @@ def calculate_lines(items, tax_mode, gst_registered):
         result.append(dict(description=description, quantity=str(quantity), quantity_type=quantity_type(item.get('quantity_type')), unit_price=str(unit),
                            discount=str(discount), tax=tax, net_cents=net, gst_cents=gst,
                            total_cents=net + gst))
+        if item.get('source_expense_id') is not None:
+            source = item['source_expense_id']
+            if type(source) is not int or source <= 0:
+                raise ValueError('Invalid billable expense reference.')
+            result[-1]['source_expense_id'] = source
     subtotal = sum(x['net_cents'] for x in result)
     gst = sum(x['gst_cents'] for x in result)
     if subtotal + gst > 1000000000:
@@ -134,7 +139,7 @@ def pdf_document(doc):
         return Paragraph(escape(str(value or '')).replace('\n', '<br/>'), style)
     # A restrained two-column layout, matching the supplied invoice reference.
     rule = colors.HexColor('#e2e5eb')
-    label_style = ParagraphStyle('label', parent=small, textColor=accent, spaceAfter=8)
+    label_style = ParagraphStyle('label', parent=small, textColor=colors.HexColor('#60656f'), spaceAfter=8)
     headline = ParagraphStyle('headline', parent=right, fontSize=15, leading=19, textColor=ink)
     left = []
     logo = seller.get('logo', '')
@@ -152,8 +157,38 @@ def pdf_document(doc):
     if doc.get('receipt'):
         label = 'PAYMENT RECEIPT'
     if doc['state'] in ('draft', 'void'): label = doc['state'].upper() + ' ' + label
-    right_side = [p(label, headline), Spacer(1, 5 * mm)]
-    buyer = '\n'.join(str(client.get(k, '')) for k in ('name', 'contact', 'address', 'email') if client.get(k) and (k != 'address' or design['show_client_address']))
+    # Payment badges are presentation only; existing balances remain authoritative.
+    heading = p(label, headline)
+    status = None
+    if doc['kind'] == 'invoice' and doc['state'] == 'issued' and not doc.get('receipt'):
+        from billing import local_today
+        status = display_status(doc, local_today())
+    if status in ('paid', 'overdue'):
+        from reportlab.platypus import Flowable
+        badge_text = 'PAID IN FULL' if status == 'paid' else 'OVERDUE'
+        badge_colour = colors.HexColor('#68a500' if status == 'paid' else '#ef4148')
+        class InvoiceHeading(Flowable):
+            def __init__(self):
+                Flowable.__init__(self)
+                self.width, self.height = 71*mm, 22
+            def draw(self):
+                canvas = self.canv
+                canvas.saveState()
+                label_width = pdfmetrics.stringWidth(label, font, 15)
+                badge_width = pdfmetrics.stringWidth(badge_text, font, 8) + 12
+                x = self.width - label_width - 8 - badge_width
+                canvas.setFillColor(badge_colour)
+                canvas.roundRect(x, 4, badge_width, 17, 3, stroke=0, fill=1)
+                canvas.setFillColor(colors.white)
+                canvas.setFont(font, 8)
+                canvas.drawString(x+6, 9, badge_text)
+                canvas.setFillColor(ink)
+                canvas.setFont(font, 15)
+                canvas.drawRightString(self.width, 7, label)
+                canvas.restoreState()
+        heading = InvoiceHeading()
+    right_side = [heading, Spacer(1, 5 * mm)]
+    buyer = '\n'.join(str(client.get(k, '')) for k in ('name', 'contact', 'department', 'address', 'email') if client.get(k) and (k != 'address' or design['show_client_address']))
     if client.get('abn'): buyer += '\nABN: ' + client['abn']
     right_side += [p(buyer, right), Spacer(1, 3 * mm)]
     metadata = [('Number', doc['number']), ('Issued', date_au(doc['issue_date'])),
@@ -276,7 +311,7 @@ def pdf_statement(statement):
             seller_lines.append(p(seller[key], small))
     if seller.get('abn'):
         seller_lines.append(p('ABN: ' + seller['abn'], small))
-    buyer = [p('TO', small)] + [p(client[k]) for k in ('name', 'contact', 'address', 'email') if client.get(k)]
+    buyer = [p('TO', small)] + [p(client[k]) for k in ('name', 'contact', 'department', 'address', 'email') if client.get(k)]
     header = Table([[seller_lines, buyer]], colWidths=[87 * mm, 87 * mm])
     header.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0),
                                ('RIGHTPADDING', (0, 0), (-1, -1), 12), ('BOTTOMPADDING', (0, 0), (-1, -1), 12)]))

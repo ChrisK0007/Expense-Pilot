@@ -16,7 +16,9 @@ const Security=(()=>{
   const data=await api('security');if(page!=='settings')return;
   $('#security-settings').innerHTML=`<h3>Two-factor authentication</h3>${!data.secure_cookies?'<p class="notice">Secure-only cookies are disabled. When using HTTPS, set COOKIE_SECURE=true on your server.</p>':''}<p>${data.enabled?'Enabled — sign-in requires a code from your authenticator.':'Add an authenticator code to protect your account.'}</p>${data.enabled?`<p class="footnote">${data.recovery_remaining} unused recovery codes remaining.</p><button class="secondary" id="disable-2fa">Turn off 2FA</button>`:'<button id="enable-2fa">Set up authenticator</button>'}`;
   bind('#enable-2fa',setup);bind('#disable-2fa',disable);
+  await mailbox(data.enabled);
   await Workflows.security();
+  await Recovery.intrusion();
   if(owner()){
    const config=await api('security/invitations');if(page!=='settings')return;
    $('#invitation-settings').innerHTML=`<h3>Invitation login address</h3><p>Invited tax agents receive an email with an automatically generated password. They must replace it on their first sign-in.</p><form id="invitation-config">${field('Expense Pilot login address','login_url','url',config.login_url,'required placeholder="https://expenses.example.com"')}<p class="footnote">Use the address your invited people can reach. ${config.smtp_configured?'Email delivery is configured.':'Configure email delivery under Business & email before inviting people.'}</p><button type="submit">Save invitation settings</button></form>`;
@@ -36,9 +38,21 @@ const Security=(()=>{
    });
   });
  }
+ async function mailbox(twoFactor){
+  const status=await api('security/email');if(page!=='settings')return;
+  $('#security-settings').insertAdjacentHTML('beforeend',`<h3>Email verification</h3><p>${esc(status.email)} · ${status.verified?'Verified':'Not yet verified'}</p><p class="footnote">Confirm that you can receive mail at your account address. This does not change your password, signed-in devices or recovery options.</p>${!status.verified?`<button type="button" id="verify-email" ${status.smtp_configured?'':'disabled'}>Verify email address</button>${!status.smtp_configured?'<p class="footnote">The owner must configure email delivery before verification codes can be sent.</p>':''}`:''}`);
+  bind('#verify-email',()=>{
+   modal('Verify your email address',`<p>Send a verification code to ${esc(status.email)}.</p><form id="email-send">${field('Current password','verification_password','password','','required autocomplete="current-password"')}${twoFactor?field('Authenticator or recovery code','verification_factor','text','','required autocomplete="one-time-code" maxlength="40"'):''}<button type="submit">Send verification code</button></form>`);
+   formHandler('#email-send',async values=>{
+    await api('security/email/send',{password:values.verification_password,code:values.verification_factor});
+    modal('Check your email',`<p>Enter the eight-digit code sent to ${esc(status.email)}. It expires in 15 minutes. Each new request replaces the previous code.</p><form id="email-confirm">${field('Verification code','verification_code','text','','required inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="one-time-code"')}<button type="submit">Verify email</button></form>`);
+    formHandler('#email-confirm',async values=>{await api('security/email/confirm',{code:values.verification_code});$('#modal').close();$('#modal').innerHTML='';await settings();toast('Email address verified.');});
+   });
+  });
+ }
  function disable(){
   modal('Turn off two-factor authentication',`<form id="auth-disable">${field('Current password','disable_password','password','','required autocomplete="current-password"')}${field('Authenticator or recovery code','disable_code','text','','required autocomplete="one-time-code" maxlength="40"')}<button type="submit" class="danger">Turn off 2FA</button></form>`);
   formHandler('#auth-disable',async d=>{const result=await api('security/2fa/disable',{password:d.disable_password,code:d.disable_code});S.csrf=result.csrf;S.user.totp_enabled=0;$('#modal').close();$('#modal').innerHTML='';render();toast('Two-factor authentication disabled.');});
  }
- return {challenge,changeRequired,settings};
+ return {challenge,changeRequired,settings,setup};
 })();
