@@ -1,3 +1,8 @@
+# 1.0.8-beta.1
+
+- Starts the next beta series after stable 1.0.7. This replaces beta.22 on the moving beta channel; the previously published numbered image is retained.
+- Includes the same direct receipt upload support for iOS build 30. No application logic or schema changes from 1.0.7-beta.22.
+
 # 1.0.7-beta.22
 
 - With Expense Pilot iOS build 30, share an original receipt photo or PDF directly to the server Receipt Inbox on a supported HTTPS connection.
