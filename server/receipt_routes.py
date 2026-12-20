@@ -22,7 +22,7 @@ def share_inbox_grant():
     expires = int(security.clock()) + 24 * 3600
     claims = dict(user_id=g.user['id'], version=g.user['version'], instance=instance, expires=expires,
                   login=hashlib.sha256(session['sid'].encode()).hexdigest())
-    signer = URLSafeSerializer(app.secret_key, salt='expense-pilot-inbox-upload-v1')
+    signer = URLSafeSerializer(app.secret_key, salt='expense-pilot-inbox-upload-v1', signer_kwargs={'digest_method': hashlib.sha256})
     return jsonify(token=signer.dumps(claims), user_id=g.user['id'], instance_id=instance, expires_at=expires)
 
 
@@ -45,8 +45,10 @@ def _share_user(claims):
 def share_inbox_upload():
     """Authenticate only this upload operation with the scoped capability."""
     from app import app, fail, g, request
+    import hashlib
     import mobile_uploads
     import public_release
+    import request_limits
     from itsdangerous import BadSignature, URLSafeSerializer
     auth_header = request.headers.get('Authorization', '')
     scheme, _, token = auth_header.partition(' ')
@@ -54,7 +56,7 @@ def share_inbox_upload():
     # the ambient browser identity and a Share extension credential.
     if g.user or scheme != 'Bearer' or not token or len(token) > 1024 or not token.isascii():
         fail('A Share Sheet upload grant is required.', 401)
-    signer = URLSafeSerializer(app.secret_key, salt='expense-pilot-inbox-upload-v1')
+    signer = URLSafeSerializer(app.secret_key, salt='expense-pilot-inbox-upload-v1', signer_kwargs={'digest_method': hashlib.sha256})
     try:
         claims = signer.loads(token)
     except BadSignature:
@@ -62,6 +64,8 @@ def share_inbox_upload():
     if claims['instance'] != public_release.instance_id():
         fail('This upload grant is for a different server installation.', 401)
     g.user = _share_user(claims)
+    limited = request_limits.check()  # The global guard already checked source quota.
+    if limited is not None: return limited
     if (set(request.form) != {'client_ref'} or len(request.form.getlist('client_ref')) != 1
             or set(request.files) != {'file'} or len(request.files.getlist('file')) != 1
             or not mobile_uploads.reference(request.form.get('client_ref'))):
@@ -109,14 +113,19 @@ def _upload(verify_access=None):
         # Check again under the same write lock as recording the receipt.
         verify_access()
     import mobile_uploads
+    def acknowledged(record_id, filename, duplicate):
+        if verify_access:
+            # The delegated writer only needs its own retry reference.
+            return jsonify(**mobile_uploads.ack(ref,ref))
+        return jsonify(**mobile_uploads.ack(record_id,ref),filename=filename,duplicate=duplicate)
     ref=mobile_uploads.reference(request.form.get('client_ref'))
     prior=mobile_uploads.previous(upload_uid,'receipt',ref,source_digest)
     if prior:
-        db().commit();return jsonify(**mobile_uploads.ack(prior['id'],ref),filename=prior['filename'],duplicate=True)
+        db().commit();return acknowledged(prior['id'],prior['filename'],True)
     duplicate=one('SELECT r.id,r.filename FROM receipts r JOIN receipt_details d ON d.receipt_id=r.id WHERE r.user_id=? AND d.fingerprint=?',(upload_uid,fingerprint))
     if duplicate:
         mobile_uploads.remember(upload_uid,'receipt',ref,source_digest,duplicate['id'])
-        db().commit();return jsonify(**mobile_uploads.ack(duplicate['id'],ref),filename=duplicate['filename'],duplicate=True)
+        db().commit();return acknowledged(duplicate['id'],duplicate['filename'],True)
     rid=secrets.token_hex(20);(DATA/'receipts'/rid).write_bytes(b)
     db().execute('INSERT INTO receipts VALUES (?,?,?,?)',(rid,upload_uid,name,mime))
     db().execute('INSERT INTO receipt_details(receipt_id,fingerprint) VALUES (?,?)',(rid,fingerprint))
@@ -124,7 +133,7 @@ def _upload(verify_access=None):
         import json
         db().execute('INSERT INTO receipt_drafts(receipt_id,data) VALUES (?,?)',(rid,json.dumps(dict(document_kind=kind))))
     mobile_uploads.remember(upload_uid,'receipt',ref,source_digest,rid)
-    audit('receipt uploaded',rid);db().commit();return jsonify(**mobile_uploads.ack(rid,ref),filename=name,duplicate=False)
+    audit('receipt uploaded',rid);db().commit();return acknowledged(rid,name,False)
 
 
 def receipt(rid):

@@ -5,7 +5,7 @@ import uuid
 from unittest.mock import patch
 
 from PIL import Image
-from app import app
+from app import app, db
 from test_app import AppTest
 
 
@@ -18,6 +18,7 @@ class ShareInboxTest(unittest.TestCase):
         self.assertEqual(self.call(phone, 'login', dict(email='owner@example.test',
             password='Owner-password-123', device_name='Synthetic iPhone')).status_code, 200)
         self.assertTrue(phone.get('/api/session').json['capabilities']['share_inbox_upload'])
+        self.assertEqual(phone.post('/api/receipts/share/grant', json={}).status_code, 403)
         response = self.call(phone, 'receipts/share/grant', {})
         self.assertEqual(response.status_code, 200, response.json)
         self.assertTrue(response.json['instance_id'])
@@ -43,10 +44,11 @@ class ShareInboxTest(unittest.TestCase):
         self.assertTrue(first.json['stored'])
         self.assertEqual(first.json['client_ref'], ref)
         retry = self.send(extension, token, ref)
-        self.assertEqual(retry.json['id'], first.json['id'])
-        self.assertTrue(retry.json['duplicate'])
+        self.assertEqual(first.json, dict(id=ref, client_ref=ref, stored=True))
+        self.assertEqual(retry.json, first.json)
         self.assertEqual(self.send(extension, token, ref, colour='blue').status_code, 409)
         self.assertEqual(extension.get('/api/receipts', headers={'Authorization': 'Bearer ' + token}).status_code, 401)
+        self.assertEqual(extension.post('/api/receipts', headers={'Authorization': 'Bearer ' + token}).status_code, 403)
         self.assertEqual(self.send(extension, token, ref, extra=dict(trip_id=1)).status_code, 400)
         self.assertEqual(self.send(extension, token, ref, **{'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
         self.assertEqual(self.send(phone, token, ref).status_code, 401)
@@ -65,3 +67,7 @@ class ShareInboxTest(unittest.TestCase):
             self.assertEqual(self.send(extension, token, ref).status_code, 401)
         self.assertEqual(self.send(extension, token+'bad', ref).status_code, 401)
         self.assertEqual(self.owner.get('/api/receipts').json, [])
+        with app.app_context():
+            db().execute('UPDATE users SET version=version+1 WHERE id=?', (grant['user_id'],))
+            db().commit()
+        self.assertEqual(self.send(extension, token, ref).status_code, 401)
