@@ -89,7 +89,10 @@ jobs:
       - name: Audit Python dependencies
         run: |
           python -m pip install pip-audit
-          pip-audit -r server/requirements.txt --progress-spinner off
+          # No fixed wheel yet. The Docker build removes both ImageMath modules.
+          # Fail closed on a changed pin, and verify absence in the built image.
+          grep -Fxq 'Pillow==13.0.0' server/requirements.txt
+          pip-audit -r server/requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
           pip-audit -r deploy/push-relay/requirements.txt --progress-spinner off
       - name: Build cache policy
         id: cache
@@ -122,6 +125,8 @@ jobs:
             DEPENDENCY_REFRESH=${{ steps.cache.outputs.refresh }}
           cache-from: ${{ steps.cache.outputs.from }}
           cache-to: type=inline
+      - name: Verify the deployed Pillow excludes ImageMath
+        run: docker run --rm --entrypoint python expense-pilot:test /tmp/pillow_runtime.py
       - name: Integration tests
         run: docker run --rm --entrypoint python -v "$PWD/tests/server:/app/tests/server:ro" -v "$PWD/scripts:/app/scripts:ro" expense-pilot:test -m unittest discover -s tests/server -v
       - name: Build and check optional push relay

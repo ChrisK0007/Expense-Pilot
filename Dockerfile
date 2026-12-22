@@ -21,7 +21,8 @@ COPY server/healthcheck.py /tmp/healthcheck.py
 RUN python -c "import sys; sys.path.insert(0, '/tmp'); from healthcheck import check_runtime; print('Python SQLite:', check_runtime())" && rm /tmp/healthcheck.py
 WORKDIR /app
 COPY server/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY scripts/pillow_runtime.py /tmp/pillow_runtime.py
+RUN pip install --no-cache-dir --no-compile -r requirements.txt && python /tmp/pillow_runtime.py --remove
 COPY scripts/package_licences.py /tmp/package_licences.py
 RUN python /tmp/package_licences.py /dependency-legal && rm /tmp/package_licences.py
 
@@ -38,6 +39,7 @@ RUN cp /dependency-legal/* /app/legal/ && rm -rf /dependency-legal
 COPY LICENSE COPYRIGHT ./
 RUN mkdir /data && chown 99:100 /data
 USER 99:100
+RUN python /tmp/pillow_runtime.py
 EXPOSE 8788
 HEALTHCHECK --interval=60s --timeout=10s --start-period=20s CMD ["python", "healthcheck.py"]
 CMD ["gunicorn", "--config", "gunicorn.conf.py", "--bind", "0.0.0.0:8788", "--workers", "1", "--threads", "4", "--timeout", "180", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
