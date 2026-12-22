@@ -1,10 +1,12 @@
 import csv
+from datetime import datetime, timezone
 import io
 import json
 from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 from PIL import Image
 import test_app as base
@@ -164,6 +166,57 @@ class HomeOfficeTests(unittest.TestCase):
         annual=self.annual();self.assertFalse(annual['active'])
         self.assertEqual(annual['extras'],dict(work=0,business=0))
         self.assertTrue(any('original bill changed' in issue for issue in annual['fixed_issues']))
+
+    def test_plans_never_count_until_confirmed_and_use_actual_hours(self):
+        timestamp = datetime(2026,12,22,0,0,tzinfo=timezone.utc)
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return timestamp.astimezone(tz)
+        plan = dict(date='2027-01-08', start_time='09:00', end_time='17:00', break_minutes=30,
+                    scope='work', activity='Plan only', timezone='Australia/Brisbane', client_ref=str(uuid.uuid4()))
+        with patch('home_office.datetime', Clock), patch('home_office.workspace_time.today', side_effect=lambda: timestamp.date()):
+            self.assertEqual(self.call(self.owner,'home-office/entries',plan).status_code,400)
+            self.assertEqual(self.call(self.agent,'home-office/plans',plan).status_code,403)
+            created=self.call(self.owner,'home-office/plans',plan)
+            self.assertEqual(created.status_code,200,created.json)
+            eid=created.json['id'];path=f'home-office/plans/{eid}'
+            self.assertEqual(self.call(self.owner,'home-office/plans',plan).json['id'],eid)
+            self.assertEqual(self.call(self.owner,path,dict(plan,version=1,end_time='18:00'),'PUT').status_code,200)
+            self.assertEqual(self.call(self.owner,path,dict(plan,version=1),'DELETE').status_code,409)
+            planned=self.annual()
+            self.assertEqual(planned['plans'][0]['end_time'],'18:00')
+            self.assertFalse(planned['plans'][0]['confirmable'])
+            self.assertEqual(planned['minutes'],dict(work=0,business=0))
+            self.assertEqual(planned['entries'],[])
+            export=self.owner.get('/api/home-office/2026/export')
+            self.assertNotIn(b'Plan only',export.data)
+            self.assertEqual(self.call(self.owner,path+'/confirm',dict(plan,version=2)).status_code,400)
+            timestamp=datetime(2027,1,9,0,0,tzinfo=timezone.utc)
+            self.assertTrue(self.annual()['plans'][0]['confirmable'])
+            self.assertEqual(self.annual()['minutes']['work'],0, 'A passed date does not turn a plan into worked time')
+            actual=dict(plan,version=2,end_time='15:30',activity='Actually worked')
+            answer=self.call(self.owner,path+'/confirm',actual)
+            self.assertEqual(answer.status_code,200,answer.json)
+            self.assertEqual(self.call(self.owner,path+'/confirm',actual).status_code,404)
+            annual=self.annual()
+            self.assertEqual(annual['plans'],[])
+            self.assertEqual(annual['minutes'],dict(work=360,business=0))
+            self.assertEqual(annual['entries'][0]['activity'],'Actually worked')
+            self.assertEqual(len(self.owner.get('/api/home-office/history').json),1)
+            self.assertEqual(self.call(self.owner,'home-office/plans',plan).status_code,409)
+
+    def test_future_plan_cancellation_leaves_no_claim_or_evidence(self):
+        plan=dict(date='2090-01-08',start_time='09:00',end_time='17:00',break_minutes=0,
+                  scope='work',activity='Will be removed',timezone='Australia/Brisbane',client_ref=str(uuid.uuid4()))
+        created=self.call(self.owner,'home-office/plans',plan)
+        self.assertEqual(created.status_code,200,created.json)
+        path='home-office/plans/'+str(created.json['id'])
+        self.assertEqual(self.call(self.owner,path,dict(version=1),'DELETE').status_code,200)
+        annual=self.annual(2089)
+        self.assertEqual(annual['plans'],[])
+        self.assertEqual(annual['entries'],[])
+        self.assertEqual(self.owner.get('/api/home-office/history').json,[])
 
     def test_diary_idempotency_overlap_and_stale_edits(self):
         response,payload=self.diary();self.assertEqual(response.status_code,200,response.json)

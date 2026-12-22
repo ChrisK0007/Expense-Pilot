@@ -54,3 +54,8 @@ Existing sessions and previously deleted rows from the same import are skipped, 
 The original report is saved in Documents and linked from imported sessions. Its original dates, times, notes and logged/updated timestamps remain in import history and the full CSV history export. PDF logbooks include an imported-source section. Expense Pilot records the actual import date as the diary creation date; original report timestamps are evidence from that source, not independently verified dates. PDF source timestamp timezones are unspecified; Expense Pilot CSV source timestamps are UTC. Deleting the source document later removes its file but retains the import history.
 
 The import does not enable the fixed-rate claim or tick any claim confirmations. Existing claim settings are unchanged; review them separately when your records change. Importing older records does not itself establish that they were kept contemporaneously.
+
+
+## One-off WFH plans
+
+Choose **Plan WFH** or pick a future work date in **Log hours**. Start, finish, breaks, workspace and optional notes are saved in **Planned WFH**, separate from the weekly schedule. They are not worked hours and do not enter forecasts or evidence exports. After the day arrives, open **Confirm hours** and adjust the form to match the actual time worked before confirming. Plans do not turn into logged hours automatically. Edit or delete a plan if the day changes. The iOS app needs a server that supports WFH plans.

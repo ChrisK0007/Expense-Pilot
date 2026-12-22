@@ -206,7 +206,7 @@ def forecast_adjustments(year, expenses):
     return annual,sum(a[0] for a in out)+(addition['work'] or 0),sum(a[1] for a in out)+(addition['business'] or 0)
 
 
-def entry_values(payload):
+def entry_values(payload, *, planned=False):
     from app import day, fail, textval
     when=day(payload.get('date'));start=payload.get('start_time');end=payload.get('end_time')
     bounds(financial_year(when))
@@ -226,7 +226,7 @@ def entry_values(payload):
         return candidates[-1] if occurrence=='second' else candidates[0]
     first=stamp(start,payload.get('start_occurrence'));last=stamp(end,payload.get('end_occurrence'))
     if start=='24:00' or last<=first: fail('Finish must follow start on the same date. Split overnight work into separate days; use 24:00 for midnight.')
-    if last>datetime.now(timezone.utc).timestamp(): fail('Only log hours already worked, not a future schedule.')
+    if not planned and last>datetime.now(timezone.utc).timestamp(): fail('Log actual hours after working. Save a plan instead for future hours.')
     breaks=integer(payload.get('break_minutes',0),0,1500)
     if breaks*60>=last-first: fail('Breaks must be shorter than the session.')
     return dict(date=when,start_at=first,end_at=last,timezone=zone,start_time=start,end_time=end,break_minutes=breaks,scope=scope,activity=activity)
@@ -302,7 +302,72 @@ def register(app, auth):
     @app.get('/api/home-office/<int:year>')
     @auth('owner','tax_agent')
     def get_summary(year):
-        return jsonify(summary(year))
+        value = summary(year)
+        records = rows('SELECT id,version,date,data FROM home_office_plans WHERE user_id=? AND closed=0 AND date BETWEEN ? AND ? ORDER BY date,id',
+                       (owner_id(),value['start'],value['end']))
+        today = workspace_time.today().isoformat()
+        value['plans'] = [{**json.loads(row['data']), 'id':row['id'], 'version':row['version'],
+                           'confirmable':row['date'] <= today} for row in records]
+        return jsonify(value)
+
+    def plan_values(payload):
+        value = entry_values(payload, planned=True)
+        for name in ('start_occurrence','end_occurrence'):
+            pick = payload.get(name)
+            if pick in ('first','second'): value[name] = pick
+        return value
+
+    def find_plan(eid):
+        old = one('SELECT * FROM home_office_plans WHERE id=? AND user_id=? AND closed=0',(eid,owner_id()))
+        if not old: fail('WFH plan not found.',404)
+        return old
+
+    @app.post('/api/home-office/plans')
+    @auth('owner','tax_agent')
+    def create_plan():
+        p=data();value=plan_values(p)
+        try: ref=str(uuid.UUID(str(p.get('client_ref'))))
+        except ValueError: fail('Reload the plan form and try again.')
+        raw=json.dumps(value,sort_keys=True)
+        db().execute('BEGIN IMMEDIATE')
+        old=one('SELECT * FROM home_office_plans WHERE user_id=? AND client_ref=?',(owner_id(),ref))
+        if old:
+            if old['closed'] or old['version']!=1 or old['data']!=raw: fail('This plan changed. Reload before retrying.',409)
+            db().commit()
+            return jsonify(id=old['id'],version=old['version'])
+        if value['date'] < workspace_time.today().isoformat(): fail('Choose today or a future date for a new WFH plan.')
+        cursor=db().execute('INSERT INTO home_office_plans(user_id,client_ref,date,data) VALUES (?,?,?,?)',
+                            (owner_id(),ref,value['date'],raw))
+        db().commit()
+        return jsonify(id=cursor.lastrowid,version=1)
+
+    @app.route('/api/home-office/plans/<int:eid>',methods=['PUT','DELETE'])
+    @auth('owner','tax_agent')
+    def edit_plan(eid):
+        p=data();db().execute('BEGIN IMMEDIATE');old=find_plan(eid);check_version(old,p)
+        if request.method=='DELETE':
+            db().execute("UPDATE home_office_plans SET closed=1,data='{}',version=version+1 WHERE id=?",(eid,))
+        else:
+            value=plan_values(p)
+            db().execute('UPDATE home_office_plans SET date=?,data=?,version=version+1 WHERE id=?',
+                         (value['date'],json.dumps(value,sort_keys=True),eid))
+        db().commit()
+        return jsonify(ok=True)
+
+    @app.post('/api/home-office/plans/<int:eid>/confirm')
+    @auth('owner','tax_agent')
+    def confirm_plan(eid):
+        p=data();db().execute('BEGIN IMMEDIATE');old=find_plan(eid);check_version(old,p)
+        value=entry_values(p)
+        if value['date']!=old['date']: fail('This plan is for a different date. Edit the plan first.')
+        overlap(value)
+        names=','.join(value);marks=','.join('?' for _ in value)
+        cursor=db().execute(f'INSERT INTO home_office_entries(user_id,client_ref,fingerprint,{names}) VALUES (?,?,?,{marks})',
+                            (owner_id(),str(uuid.uuid4()),hashlib.sha256(json.dumps(value,sort_keys=True).encode()).hexdigest(),*value.values()))
+        history('entry:'+str(cursor.lastrowid),'entry created',after=value)
+        db().execute("UPDATE home_office_plans SET closed=1,data='{}',version=version+1 WHERE id=?",(eid,))
+        db().commit()
+        return jsonify(id=cursor.lastrowid,version=1)
 
     @app.route('/api/home-office/<int:year>/settings',methods=['PUT'])
     @auth('owner','tax_agent')
