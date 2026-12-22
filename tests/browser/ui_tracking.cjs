@@ -23,6 +23,28 @@ async function main(){
   releaseVehicles();await page.locator('#drive-date').waitFor();await page.unroute('**/api/vehicles');
   await page.getByRole('link',{name:'Vehicle details & costs',exact:true}).click();
   await page.getByRole('button',{name:'Add vehicle',exact:false}).click();await page.getByLabel('Vehicle name').fill('Kia Cerato');await page.getByLabel('Registration',{exact:true}).fill('TEST123');await page.getByRole('button',{name:'Save vehicle'}).click();await page.getByRole('heading',{name:'Kia Cerato',exact:true}).waitFor();
+  // Exercise the same wire format sent by the phone and leave no extra mileage.
+  const draftRef=await page.evaluate(async()=>{
+   const id=crypto.randomUUID(),vehicle=(await api('vehicles')).find(v=>v.name==='Kia Cerato');
+   await api('journey-drafts/'+id,{client_ref:id,vehicle_id:vehicle.id,version:crypto.randomUUID(),date:'2026-10-08',
+    origin:'Drive backup test',destination:'Airport',scope:'personal',percent:0,distance:'3.456',check_route:true,
+    route:{version:1,recorded:[[{latitude:-26.6,longitude:153.1},{latitude:-26.61,longitude:153.1}]],planned:[],interrupted:true}},'PUT');
+   return id;
+  });
+  await page.getByRole('link',{name:'Drives',exact:true}).click();
+  await page.locator('#draft-drives [data-draft]').first().click();
+  await page.locator('#review-drive [name=scope]').selectOption('business');
+  await page.locator('#review-drive [name=purpose]').fill('Review fixture');
+  await page.locator('#review-drive [name=checked]').check();
+  await page.getByRole('button',{name:'Confirm drive'}).click();
+  await page.getByText('Drive confirmed.',{exact:true}).waitFor();
+  await page.evaluate(async id=>{
+   const rows=(await api('vehicle-journeys')).filter(j=>j.client_ref===id);
+   if(rows.length!==1||!rows[0].has_route||rows[0].distance_m!==3456||(await api('journey-drafts')).some(d=>d.client_ref===id))throw Error('Drive draft did not finalise exactly once');
+   await api('vehicle-journeys/'+rows[0].id,{},'DELETE');
+  },draftRef);
+  await page.getByRole('link',{name:'Vehicle details & costs',exact:true}).click();
+  await page.getByRole('heading',{name:'Kia Cerato',exact:true}).waitFor();
   await page.getByRole('link',{name:'Drives',exact:true}).click();
   await page.getByRole('button',{name:'Log journey',exact:false}).first().click();await page.getByLabel('Journey date').fill('08/10/2026');await page.getByLabel('From location').fill('Sunshine Coast');await page.getByLabel('To location').fill('Airport');await page.getByLabel('Journey purpose').fill('Flight test visit');await page.getByLabel('Odometer start (km)').fill('50000');await page.getByLabel('Odometer end (km)').fill('50062.5');await page.getByRole('button',{name:'Save journey'}).click();await page.getByText('Journey saved.',{exact:true}).waitFor();
   assert.match(await page.locator('#workflow-body').innerText(),/62.5 km/);

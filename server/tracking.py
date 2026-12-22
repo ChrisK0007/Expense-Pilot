@@ -5,6 +5,7 @@ import json
 import re
 import location_core
 import journey_routes
+import journey_drafts
 from expense_core import split_values
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -308,6 +309,7 @@ def vehicles_api():
 def vehicle_api(vid):
     vehicle(vid)
     if request.method=='DELETE':
+        if one('SELECT 1 FROM journey_drafts WHERE vehicle_id=?',(vid,)): fail('Review or discard backed-up drives for this vehicle first.',409)
         if one('SELECT id FROM expenses WHERE vehicle_id=?',(vid,)) or one('SELECT id FROM vehicle_journeys WHERE vehicle_id=?',(vid,)) or one('SELECT id FROM vehicle_odometer WHERE vehicle_id=?',(vid,)): fail('Remove or unlink this vehicle’s records before deleting it.',409)
         db().execute('DELETE FROM vehicles WHERE id=?',(vid,))
     else:
@@ -339,9 +341,11 @@ def journey_values(d):
 @access
 def journeys_api():
     if request.method=='POST':
-        d=body(); values=journey_values(d); meta=vehicle_logbook.metadata(d); route=journey_routes.archive(d.get('route'))
-        fingerprint=journey_routes.fingerprint(values,meta,route)
+        d=body()
         db().execute('BEGIN IMMEDIATE')
+        d,backup_key=journey_drafts.review_data(d)
+        values=journey_values(d); meta=vehicle_logbook.metadata(d); route=journey_routes.archive(d.get('route'))
+        fingerprint=journey_routes.fingerprint(values,meta,route)
         if meta[2]:
             receipt=one('SELECT * FROM journey_upload_receipts WHERE client_ref=?',(meta[2],))
             if receipt:
@@ -362,6 +366,7 @@ def journeys_api():
         jid=db().execute('INSERT INTO vehicle_journeys(vehicle_id,date,origin,destination,purpose,scope,odometer_start,odometer_end,distance_m,percent,started_at,ended_at,client_ref,route_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',values+meta+(route,)).lastrowid
         db().execute('UPDATE vehicle_journeys SET date_timezone=?,review_confirmed=1 WHERE id=?', (vehicle_logbook.date_timezone(d), jid))
         if meta[2]: db().execute('INSERT INTO journey_upload_receipts VALUES (?,?,?)',(meta[2],jid,fingerprint))
+        if backup_key: journey_drafts.close(backup_key,'reviewed')
         audit('vehicle journey created',jid);db().commit();return jsonify(journey_routes.acknowledgement(jid,meta[2],route))
     where,args=('v.user_id=?',[g.user['id']]) if g.user['role']=='employee' else ('1=1',[])
     data=rows(f'SELECT j.*,v.name AS vehicle,v.registration,v.user_id,u.name AS owner FROM vehicle_journeys j JOIN vehicles v ON v.id=j.vehicle_id JOIN users u ON u.id=v.user_id WHERE {where} ORDER BY j.date DESC,j.id DESC',args)
@@ -447,6 +452,7 @@ def register(app, **deps):
     globals().update(deps)
     vehicle_logbook.register()
     journey_places.register()
+    journey_drafts.register()
     app.register_blueprint(bp)
 
 import vehicle_logbook

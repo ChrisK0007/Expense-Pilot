@@ -16,7 +16,10 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/pip" install pip-audit
-          "$RUNNER_TEMP/audit/bin/pip-audit" -r server/requirements.txt --progress-spinner off
+          # No fixed wheel yet. The Docker build removes both ImageMath modules.
+          # Fail closed on a changed pin, and verify absence in the built image.
+          grep -Fxq 'Pillow==13.0.0' server/requirements.txt
+          "$RUNNER_TEMP/audit/bin/pip-audit" -r server/requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
           "$RUNNER_TEMP/audit/bin/pip-audit" -r deploy/push-relay/requirements.txt --progress-spinner off
       - name: Generate disposable old-library fixtures
         run: |
@@ -27,6 +30,7 @@ jobs:
       - name: Build refreshed server and verify existing ciphertext
         run: |
           docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" -t crypto-server:test .
+          docker run --rm --entrypoint python crypto-server:test /tmp/pillow_runtime.py
           docker run --rm --entrypoint python -v "$PWD/tests/crypto:/compat-tests:ro" -v "$RUNNER_TEMP/crypto-compat:/compat:ro" crypto-server:test /compat-tests/verify.py /compat/fixture.json server
       - name: Build refreshed relay and verify signing compatibility
         run: |

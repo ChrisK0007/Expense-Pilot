@@ -52,7 +52,8 @@ const Tracking=(()=>{
    V=vehicles;
    root.removeAttribute('aria-busy');
    if(drives){
-    root.innerHTML='<section class="panel workflow-panel" id="workflow-body">Loading…</section><details class="section-tools" id="journey-history"><summary>Journey history</summary><div id="journey-register"></div></details>';
+    root.innerHTML='<div id="draft-drives"></div><section class="panel workflow-panel" id="workflow-body">Loading…</section><details class="section-tools" id="journey-history"><summary>Journey history</summary><div id="journey-register"></div></details>';
+    draftQueue(root.querySelector('#draft-drives'));
     const date=driveDate||today();
     bind('#log-journey',()=>editJourney(null,null,date));
     if($('#log-journey'))$('#log-journey').disabled=false;
@@ -76,6 +77,77 @@ const Tracking=(()=>{
    }
   }catch(e){if(root.isConnected){root.removeAttribute('aria-busy');root.innerHTML=`<p class="error">${esc(e.message)}</p>`;}}
  }
+ async function draftQueue(container){
+  if(!owner()||!S.capabilities?.journey_drafts)return;
+  try{
+   const drafts=await api('journey-drafts');
+   if(!container.isConnected||!drafts.length)return;
+   container.innerHTML='<section class="panel"><div class="panel-header"><h2>Needs review ('+drafts.length+')</h2></div>'+
+    '<p class="footnote">Backed up from your devices across all dates. Confirm a drive to include it in the logbook and reports.</p>'+
+    '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Route</th><th>Vehicle</th><th>Distance</th><th></th></tr></thead><tbody>'+
+    drafts.map((d,i)=>`<tr><td>${esc(dateAU(d.date))}</td><td><strong>${esc(d.origin||'Start')} → ${esc(d.destination||'Finish')}</strong>${d.check_route?'<br><small>Check route</small>':''}</td><td>${esc(V.find(v=>v.id===d.vehicle_id)?.name||'')}</td><td>${km(d.distance_m)} km</td><td><button class="secondary" data-draft="${i}">Review drive</button></td></tr>`).join('')+
+    '</tbody></table></div></section>';
+   container.querySelectorAll('[data-draft]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    try{
+     const item=await api('journey-drafts/'+drafts[b.dataset.draft].client_ref);
+     if(container.isConnected)reviewDraft(item);
+    }catch(e){toast(e.message);}finally{b.disabled=false;}
+   });
+  }catch(e){if(container.isConnected)container.textContent='Drive backups unavailable. '+e.message;}
+ }
+ function routePreview(route){
+  const lines=[...route.recorded,...route.planned.map(p=>p.points)];
+  let left=180,right=-180,top=-90,bottom=90;
+  for(const line of lines)for(const p of line){
+   left=Math.min(left,p.longitude);right=Math.max(right,p.longitude);
+   bottom=Math.min(bottom,p.latitude);top=Math.max(top,p.latitude);
+  }
+  if(left>right)return '<p class="footnote">No route recorded. Verify the distance.</p>';
+  const aspect=Math.cos((top+bottom)*Math.PI/360);
+  const scale=Math.min(300/Math.max((right-left)*aspect,1e-6),170/Math.max(top-bottom,1e-6));
+  const point=p=>[(160+(p.longitude-(left+right)/2)*aspect*scale).toFixed(2),(95+((top+bottom)/2-p.latitude)*scale).toFixed(2)].join(',');
+  return '<svg class="workflow-route" viewBox="0 0 320 190" role="img" aria-label="Drive route preview">'+
+   lines.map((line,i)=>`<polyline fill="none" stroke="${i<route.recorded.length?'#6350e8':'#d97706'}" stroke-width="2.4" points="${line.map(point).join(' ')}"/>`).join('')+
+   '</svg><p class="footnote">Purple shows GPS. Orange shows planned or estimated sections. Gaps remain separate.</p>';
+ }
+ function reviewDraft(item){
+  const stamp=s=>new Date(s*1000).toLocaleTimeString('en-AU',{timeZone:item.date_timezone,hour:'2-digit',minute:'2-digit',hour12:false});
+  const hours=item.started_at==null?'':' · '+stamp(item.started_at)+'–'+stamp(item.ended_at)+' · '+esc(item.date_timezone);
+  modal('Review drive',`<form id="review-drive">
+   <p><strong>${esc(dateAU(item.date))}</strong>${hours}</p>${routePreview(item.route)}
+   <div class="grid2">${select('Vehicle','vehicle_id',V.filter(v=>v.user_id===S.user.id).map(v=>[v.id,v.name]),item.vehicle_id)}
+   ${field('Distance (km)','distance','number',item.distance_m/1000,'required min="0.001" step="0.001"')}
+   ${field('From','origin','text',item.origin,'maxlength="200"')}${field('To','destination','text',item.destination,'maxlength="200"')}
+   ${select('Trip type','scope',Features.scopes(item.scope),item.scope)}
+   ${field('Work / business use (%)','percent','number',item.percent,'min="0" max="100" required')}</div>
+   ${field('Purpose','purpose','text',item.purpose,'maxlength="1000"')}
+   ${item.check_route?'<label><input type="checkbox" name="checked" required> I checked the incomplete or estimated route and distance.</label>':''}
+   <div class="modal-footer"><button type="button" class="danger" id="discard-backup">Discard draft</button>
+   <button type="submit">Confirm drive</button></div></form>`);
+  const form=$('#review-drive'),scope=form.elements.scope,percent=form.elements.percent;
+  function setType(){
+   const personal=scope.value==='personal';
+   form.elements.purpose.required=!personal;
+   percent.disabled=personal;
+   if(personal)percent.value=0;
+  }
+  scope.onchange=()=>{if(scope.value!=='personal'&&percent.disabled)percent.value=100;setType();};
+  setType();
+  formHandler('#review-drive',async data=>{
+   await api('vehicle-journeys',{...data,vehicle_id:Number(data.vehicle_id),client_ref:item.client_ref,
+    draft_version:item.version,from_backup:true,route_checked:data.checked==='on'});
+   $('#modal').close();await showDay(item.date);toast('Drive confirmed.');
+  });
+  bind('#discard-backup',async()=>{
+   if(!confirm('Discard this drive and its backup on all synced devices?'))return;
+   try{
+    await api('journey-drafts/'+item.client_ref,{draft_version:item.version},'DELETE');
+    $('#modal').close();await vehiclesPage();toast('Draft discarded.');
+   }catch(e){toast(e.message);}
+  });
+ }
+
  function renderRegister(root,records,view){
   const details=view==='vehicles/details',filter=filtersByView[view];
   const years=new Set(fyOptions().filter(([y])=>y!=='all').map(([y])=>Number(y)));

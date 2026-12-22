@@ -1,4 +1,9 @@
 {
+  "1.0.8-beta.2": [
+    "Back up completed drives from iOS build 35. Review saved drafts under Vehicles → Drives on the web or restore them in the app.",
+    "Drive drafts stay out of reports until confirmed. Discarding a draft removes its backup across synced devices.",
+    "Plan future work from home and confirm actual hours later. Only confirmed hours count."
+  ],
   "1.0.8-beta.1": [
     "First beta after stable 1.0.7. This supersedes the previously published beta.22 version label without changing the upload feature or database schema.",
     "With Expense Pilot iOS build 30, share an original receipt photo or PDF directly to the server Receipt Inbox on a supported HTTPS connection.",
