@@ -1,3 +1,9 @@
+# 1.0.8-beta.2
+
+- Plan one-off future WFH days, then confirm the actual time worked. Until confirmation, planned hours stay out of the diary, forecasts and tax evidence exports.
+- Adds migration m044. Back up the beta appdata; rollback to a build without m044 requires restoring the pre-upgrade backup.
+- Compatible with the existing web app and the Expense Pilot iOS build 34 companion.
+
 # 1.0.8-beta.1
 
 - Starts the next beta series after stable 1.0.7. This replaces beta.22 on the moving beta channel; the previously published numbered image is retained.
