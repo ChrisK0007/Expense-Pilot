@@ -2,7 +2,7 @@
 
 
 def upgrade(connection):
-    connection.execute("""CREATE TABLE home_office_plans (
+    connection.execute("""CREATE TABLE IF NOT EXISTS home_office_plans (
         id INTEGER PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         client_ref TEXT NOT NULL,
@@ -12,4 +12,4 @@ def upgrade(connection):
         closed INTEGER NOT NULL DEFAULT 0,
         UNIQUE(user_id, client_ref)
     )""")
-    connection.execute("CREATE INDEX home_office_plans_dates ON home_office_plans(user_id, closed, date)")
+    connection.execute("CREATE INDEX IF NOT EXISTS home_office_plans_dates ON home_office_plans(user_id, closed, date)")

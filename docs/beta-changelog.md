@@ -1,3 +1,9 @@
+# 1.0.8-beta.2
+
+- Back up completed drives from build 35, restore the route on another device and review it on the web or in the app. Drafts stay separate from posted mileage.
+- Plan future WFH hours and confirm actual hours later. Both features add database tables. Save a full backup before upgrading.
+- Remove Pillow ImageMath and its native arithmetic module from the Docker runtime. Both container checks verify this mitigation for CVE-2026-137940. The targeted audit exception is tied to Pillow 13.0.0 pending a fixed release.
+
 # 1.0.8-beta.1
 
 - Starts the next beta series after stable 1.0.7. This replaces beta.22 on the moving beta channel; the previously published numbered image is retained.

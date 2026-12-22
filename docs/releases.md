@@ -1,11 +1,11 @@
-Current beta: **1.0.8-beta.1** — direct iPhone Share Sheet upload to the Receipt Inbox.
+Current beta: **1.0.8-beta.2** — automatic drive backups, web review and WFH plans.
 
 # Stable and beta releases
 
 | Channel | Git branch | Docker image | Current version |
 | --- | --- | --- | --- |
 | Stable | `main` | `ghcr.io/chrisk0007/expense-pilot:latest` | `1.0.7` |
-| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | `1.0.8-beta.1` |
+| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | `1.0.8-beta.2` |
 
 The Docker server and web interface are released independently of the optional iPhone app, which remains in testing. See the [stable changelog](CHANGELOG.md) for shipped changes and [GitHub Releases](https://github.com/ChrisK0007/Expense-Pilot/releases) for stable release downloads.
 
@@ -24,6 +24,8 @@ For testing, use the beta image with a different container name, host port and d
 Never mount the same data directory into two running installations. Do not point a beta installation at your live stable data just to try it. A copied backup should be restored into a separate volume with email and integrations reviewed before startup.
 
 ## Updates and rollback
+
+Beta 1.0.8-beta.2 adds m044 for WFH plans and m045 for drive drafts. Save a full backup before upgrading. A rollback requires the earlier image with its matching pre-upgrade data.
 
 Back up each instance before upgrading. Startup runs numbered migrations; existing records and receipt paths are retained. An older image refuses a database containing newer migrations. Rollback therefore means restoring the matching older backup and image together, not only changing the image tag. Keep the current data volume intact until recovery is verified.
 

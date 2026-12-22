@@ -1,6 +1,12 @@
-# Beta installation and configuration — 1.0.8-beta.1
+# Beta installation and configuration — 1.0.8-beta.2
 
-Expense Pilot is a free self-hosted application with a separately versioned native iPhone client. The backend runs as a Docker service on Unraid, Windows/macOS Docker Desktop, Linux or another Docker host. Keep the server running for remote access. The phone retains local drafts during outages. Beta 1.0.8-beta.1 supports direct Share Sheet uploads to the Receipt Inbox with the iOS build 30 companion. Use a separate beta container and a test workspace. Direct upload requires a supported HTTPS connection and an eligible remembered owner session. If it is unavailable, use the existing staged import. Stable 1.0.7 does not support direct upload. Back up your beta data before upgrading. The unified Vehicles workspace is retained. See the [stable guide](https://github.com/ChrisK0007/Expense-Pilot/blob/main/docs/public-release.md) for production installation defaults.
+Expense Pilot is a free self-hosted application with a separately versioned native iPhone client. The backend runs as a Docker service on Unraid, Windows/macOS Docker Desktop, Linux or another Docker host. Keep the server running for remote access. The phone retains local drafts during outages. Beta 1.0.8-beta.2 supports direct Share Sheet uploads to the Receipt Inbox with the iOS build 30 companion. Use a separate beta container and a test workspace. Direct upload requires a supported HTTPS connection and an eligible remembered owner session. If it is unavailable, use the existing staged import. Stable 1.0.7 does not support direct upload. Back up your beta data before upgrading. The unified Vehicles workspace is retained. See the [stable guide](https://github.com/ChrisK0007/Expense-Pilot/blob/main/docs/public-release.md) for production installation defaults.
+
+## Drive drafts in beta.2
+
+Use iOS build 35 with this server. The signed-in owner can restore backed-up drives on another device or open **Vehicles → Drives → Needs review**. Recorded route segments and estimated sections are saved with trip details. Raw GPS readings and device credentials stay on the phone. Verify the route, purpose and allocation before confirming. Until confirmation, drafts stay out of journey exports, mileage totals and deductions. Discarding a draft removes the server copy and the change syncs to connected devices. Database backups may retain earlier copies.
+
+Installations upgrading from beta.1 add two tables for WFH plans and drive drafts. Back up the data volume first. Restore that copy with the earlier image if reverting.
 
 ## Unraid installation
 
@@ -21,7 +27,7 @@ For an additional installation, change the container name, host port and appdata
 ## New portable installation
 
 1. Install Docker (Docker Desktop using Linux containers on Windows/macOS). Download the [beta Compose file](https://raw.githubusercontent.com/ChrisK0007/Expense-Pilot/beta/compose.public.yaml) into a dedicated folder.
-2. Optionally create `.env` to customise the installation. Set `SETUP_TOKEN=` to a unique random value of at least 24 characters if you want protected first-run owner creation, or leave it blank/unset for token-free setup. Optionally set `IMAGE=ghcr.io/chrisk0007/expense-pilot:1.0.8-beta.1` to pin this beta release.
+2. Optionally create `.env` to customise the installation. Set `SETUP_TOKEN=` to a unique random value of at least 24 characters if you want protected first-run owner creation, or leave it blank/unset for token-free setup. Optionally set `IMAGE=ghcr.io/chrisk0007/expense-pilot:1.0.8-beta.2` to pin this beta release.
 3. Run `docker compose -f compose.public.yaml up -d`.
 4. Open `http://localhost:8788`. Enter your name, email and a password of at least 12 characters. The setup token field appears only when a token is configured. Sign in, then open **Settings → Workspace → Workspace setup**. Create the owner account before exposing the server remotely.
 5. Set business details if you issue invoices, choose AI or manual entry under **Settings → Receipts & AI**. Configure email, bank feeds and other features only when needed.
@@ -59,7 +65,7 @@ Archives are written to `/data/backups/<installation-id>` by default. A mounted 
 Restore a downloaded ZIP into a **new empty data volume** with the application stopped. Keep the old volume as rollback. For example, create `expense-pilot-restored` using `docker volume create expense-pilot-restored`, then run:
 
 ```
-docker run --rm --mount type=volume,source=expense-pilot-restored,target=/data --mount type=bind,source=/absolute/path/expense-pilot-backup.zip,target=/backup.zip,readonly --entrypoint python ghcr.io/chrisk0007/expense-pilot:1.0.8-beta.1 restore_backup.py /backup.zip
+docker run --rm --mount type=volume,source=expense-pilot-restored,target=/data --mount type=bind,source=/absolute/path/expense-pilot-backup.zip,target=/backup.zip,readonly --entrypoint python ghcr.io/chrisk0007/expense-pilot:1.0.8-beta.2 restore_backup.py /backup.zip
 ```
 
 Use the full host path to your downloaded file (Docker Desktop may ask to share that folder). The restore command validates the manifest, checksums, allowed paths, database integrity, migration checksums and complete receipt inventory before installing the data. It refuses a nonempty destination. Use this version or a compatible newer image, then configure the service to mount the restored volume, supply the original deployment settings and start it. Sign in again; restored login sessions are revoked. Never restore while another container writes to the target volume. Host-helper `.tar.gz` archives use the separate restore process in `architecture.md`.
