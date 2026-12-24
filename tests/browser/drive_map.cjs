@@ -9,10 +9,14 @@ async function reviewRoute(page){
   if(blocked)return request.abort();
   await request.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#eff2ec"/><path d="M0 100H256 M140 0V256" stroke="white" stroke-width="8"/></svg>'});
  });
- const open=()=>page.locator('#draft-drives [data-draft]').first().click();
- const map=page.locator('#draft-route'),toggle=map.locator('.drive-map-toggle');
+ const map=page.locator('#modal[open] #draft-route'),toggle=map.locator('.drive-map-toggle');
+ async function open(){
+  await page.locator('#draft-drives [data-draft]').first().click();
+  // The dialog keeps its previous DOM until the draft API request completes.
+  await map.locator('svg').waitFor({state:'visible'});
+  await map.locator('polyline').first().waitFor({state:'attached'});
+ }
  await open();
- await map.locator('polyline').first().waitFor({state:'attached'});
  assert.equal(await map.locator('.drive-tiles img').count(),0);
  assert.equal(requests.length,0);
  await page.locator('#review-drive [name=purpose]').fill('Preserve this edit');
@@ -20,12 +24,12 @@ async function reviewRoute(page){
  await map.locator('.drive-map-error').waitFor();
  assert.equal(await map.locator('svg').isVisible(),true);
  assert.equal(await map.locator('.drive-credit').isVisible(),true);
- await page.waitForFunction(()=>[...document.querySelectorAll('#draft-route img')].every(img=>img.hidden));
+ await page.waitForFunction(()=>[...document.querySelectorAll('#modal[open] #draft-route img')].every(img=>img.hidden));
  blocked=false;
  await map.getByText('Retry',{exact:true}).click();
  const assertAligned=async()=>{
   await page.waitForFunction(()=>{
-   const imgs=[...document.querySelectorAll('#draft-route img')];
+   const imgs=[...document.querySelectorAll('#modal[open] #draft-route img')];
    return imgs.length&&imgs.every(img=>img.complete&&img.naturalWidth>0);
   });
   // Compare the first GPS point against its independently calculated position

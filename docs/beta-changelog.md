@@ -3,6 +3,7 @@
 - Choose **Show street map** in Review drive to see streets behind the route. The same control works in **View route** on saved journeys and in **Split selected**.
 - Zoom, pan or fit the route. GPS and estimated sections keep their colours and recording gaps stay separate.
 - Street maps are optional. The browser remembers the choice per account. OpenStreetMap receives requests for images of the visible area. The route remains usable if the images fail to load.
+- Update pypdf to 7.2.0 for [CVE-2026-150312](https://github.com/py-pdf/pypdf/security/advisories/GHSA-vxwm-8m4v-3m2w), reported by the dependency audit.
 - No database changes from beta.2.
 
 # 1.0.8-beta.2
