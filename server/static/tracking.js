@@ -96,26 +96,11 @@ const Tracking=(()=>{
    });
   }catch(e){if(container.isConnected)container.textContent='Drive backups unavailable. '+e.message;}
  }
- function routePreview(route){
-  const lines=[...route.recorded,...route.planned.map(p=>p.points)];
-  let left=180,right=-180,top=-90,bottom=90;
-  for(const line of lines)for(const p of line){
-   left=Math.min(left,p.longitude);right=Math.max(right,p.longitude);
-   bottom=Math.min(bottom,p.latitude);top=Math.max(top,p.latitude);
-  }
-  if(left>right)return '<p class="footnote">No route recorded. Verify the distance.</p>';
-  const aspect=Math.cos((top+bottom)*Math.PI/360);
-  const scale=Math.min(300/Math.max((right-left)*aspect,1e-6),170/Math.max(top-bottom,1e-6));
-  const point=p=>[(160+(p.longitude-(left+right)/2)*aspect*scale).toFixed(2),(95+((top+bottom)/2-p.latitude)*scale).toFixed(2)].join(',');
-  return '<svg class="workflow-route" viewBox="0 0 320 190" role="img" aria-label="Drive route preview">'+
-   lines.map((line,i)=>`<polyline fill="none" stroke="${i<route.recorded.length?'#6350e8':'#d97706'}" stroke-width="2.4" points="${line.map(point).join(' ')}"/>`).join('')+
-   '</svg><p class="footnote">Purple shows GPS. Orange shows planned or estimated sections. Gaps remain separate.</p>';
- }
  function reviewDraft(item){
   const stamp=s=>new Date(s*1000).toLocaleTimeString('en-AU',{timeZone:item.date_timezone,hour:'2-digit',minute:'2-digit',hour12:false});
   const hours=item.started_at==null?'':' · '+stamp(item.started_at)+'–'+stamp(item.ended_at)+' · '+esc(item.date_timezone);
   modal('Review drive',`<form id="review-drive">
-   <p><strong>${esc(dateAU(item.date))}</strong>${hours}</p>${routePreview(item.route)}
+   <p><strong>${esc(dateAU(item.date))}</strong>${hours}</p><div id="draft-route"></div>
    <div class="grid2">${select('Vehicle','vehicle_id',V.filter(v=>v.user_id===S.user.id).map(v=>[v.id,v.name]),item.vehicle_id)}
    ${field('Distance (km)','distance','number',item.distance_m/1000,'required min="0.001" step="0.001"')}
    ${field('From','origin','text',item.origin,'maxlength="200"')}${field('To','destination','text',item.destination,'maxlength="200"')}
@@ -125,6 +110,7 @@ const Tracking=(()=>{
    ${item.check_route?'<label><input type="checkbox" name="checked" required> I checked the incomplete or estimated route and distance.</label>':''}
    <div class="modal-footer"><button type="button" class="danger" id="discard-backup">Discard draft</button>
    <button type="submit">Confirm drive</button></div></form>`);
+  DriveMap.mount($('#draft-route'),item.route);
   const form=$('#review-drive'),scope=form.elements.scope,percent=form.elements.percent;
   function setType(){
    const personal=scope.value==='personal';

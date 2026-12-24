@@ -100,7 +100,17 @@ const Workflows=(()=>{
   function showDrive(id){
    const j=d.journeys.find(j=>j.id===Number(id)),detail=$('#drive-detail');if(!j){detail.innerHTML='<h2>Journey details</h2><p class="muted">No journeys recorded for this day.</p>';return;}
    root.querySelectorAll('[data-drive-detail]').forEach(b=>{const selected=Number(b.dataset.driveDetail)===j.id;b.setAttribute('aria-pressed',String(selected));b.closest('tr').classList.toggle('selected',selected);});
-   detail.innerHTML=`<h2>Journey details</h2><p class="footnote">${esc(j.vehicle)} · ${esc(dateAU(driveDate))}</p><div class="drive-detail-route"><div><span>From</span><strong>${esc(j.origin||'Not recorded')}</strong></div><div><span>To</span><strong>${esc(j.destination||'Not recorded')}</strong></div></div><div class="metric">${(j.distance_m/1000).toFixed(1)} km</div><p class="muted">Recorded journey distance</p><div class="summary-lines"><p><span>Workspace</span><strong>${esc(scopeName(j.scope))}</strong></p><p><span>Purpose</span><strong>${esc(j.purpose||'Not recorded')}</strong></p><p><span>Allocated use</span><strong>${esc(j.percent)}%</strong></p></div>${j.route_summary?`<p class="footnote">${j.route_summary.recorded_sections} recorded sections · ${j.route_summary.estimated_sections} estimated sections${j.route_summary.interrupted?' · Recording gaps':''}</p>`:''}${editor()?'<button type="button" class="secondary" id="drive-select-detail">Select for classification</button> <button class="secondary" id="drive-edit-detail">Edit journey</button>':''}`;
+   detail.innerHTML=`<h2>Journey details</h2><p class="footnote">${esc(j.vehicle)} · ${esc(dateAU(driveDate))}</p><div class="drive-detail-route"><div><span>From</span><strong>${esc(j.origin||'Not recorded')}</strong></div><div><span>To</span><strong>${esc(j.destination||'Not recorded')}</strong></div></div><div class="metric">${(j.distance_m/1000).toFixed(1)} km</div><p class="muted">Recorded journey distance</p><div class="summary-lines"><p><span>Workspace</span><strong>${esc(scopeName(j.scope))}</strong></p><p><span>Purpose</span><strong>${esc(j.purpose||'Not recorded')}</strong></p><p><span>Allocated use</span><strong>${esc(j.percent)}%</strong></p></div>${j.route_summary?`<p class="footnote">${j.route_summary.recorded_sections} recorded sections · ${j.route_summary.estimated_sections} estimated sections${j.route_summary.interrupted?' · Recording gaps':''}</p><button type="button" class="secondary" id="drive-view-route">View route</button> `:''}${editor()?'<button type="button" class="secondary" id="drive-select-detail">Select for classification</button> <button class="secondary" id="drive-edit-detail">Edit journey</button>':''}`;
+   bind('#drive-view-route',async e=>{
+    const button=e.currentTarget;
+    button.disabled=true;
+    try{
+     const original=await api('vehicle-journeys/'+j.id);
+     if(!button.isConnected||$('#modal').open)return;
+     modal('Journey route',`<p>${esc(dateAU(driveDate))} · ${esc(j.origin)} → ${esc(j.destination)}</p><div id="saved-route"></div>`);
+     DriveMap.mount($('#saved-route'),original.route);
+    }catch(error){toast(error.message);}finally{button.disabled=false;}
+   });
    bind('#drive-edit-detail',()=>Tracking.editJourney(j));
    bind('#drive-select-detail',()=>{root.querySelector('.drive-check[value="'+j.id+'"]').checked=true;root.querySelector('[data-workflow=classify]').focus();});
   }
@@ -112,10 +122,13 @@ const Workflows=(()=>{
  function splitPicker(route){
   const root=$('#route-split-picker');if(!root||!route)return;
   const points=route.recorded.flat();if(points.length<3){root.textContent='The recorded route has too few points to split.';return;}
-  const xs=points.map(p=>p.longitude),ys=points.map(p=>p.latitude),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-  const project=p=>[10+300*(p.longitude-minX)/(maxX-minX||1),190-180*(p.latitude-minY)/(maxY-minY||1)];
-  root.innerHTML='<p>Choose the boundary on the recorded route. Gaps remain separate.</p><svg class="workflow-route" viewBox="0 0 320 200" role="img" aria-label="Recorded route and selected split point">'+route.recorded.map(segment=>'<polyline class="recorded-line" points="'+segment.map(p=>project(p).join(',')).join(' ')+'"/>').join('')+'<circle id="route-split-marker" r="5"/></svg><label for="route-split-slider">Route boundary</label><input id="route-split-slider" type="range" min="1" max="'+(points.length-2)+'" value="1"><p id="route-split-coordinate" class="footnote"></p>';
-  function draw(value){const index=Math.max(1,Math.min(points.length-2,Number(value)||1)),p=points[index],[x,y]=project(p);$('#point_index').value=index;$('#route-split-slider').value=index;$('#route-split-marker').setAttribute('cx',x);$('#route-split-marker').setAttribute('cy',y);$('#route-split-coordinate').textContent='Point '+index+' · '+p.latitude.toFixed(5)+', '+p.longitude.toFixed(5);}
+  root.innerHTML='<p>Choose the boundary on the recorded route.</p><div id="split-route"></div><label for="route-split-slider">Route boundary</label><input id="route-split-slider" type="range" min="1" max="'+(points.length-2)+'" value="1"><p id="route-split-coordinate" class="footnote"></p>';
+  const mark=DriveMap.mount($('#split-route'),route,{split:true});
+  function draw(value){
+   const index=Math.max(1,Math.min(points.length-2,Math.trunc(Number(value))||1)),p=points[index];
+   $('#point_index').value=index;$('#route-split-slider').value=index;mark(p);
+   $('#route-split-coordinate').textContent='Point '+index+' · '+p.latitude.toFixed(5)+', '+p.longitude.toFixed(5);
+  }
   $('#route-split-slider').oninput=e=>draw(e.target.value);$('#point_index').oninput=e=>draw(e.target.value);draw(Math.floor(points.length/2));
  }
  async function equipment(root){await Equipment.page(root,year,()=>pageView());}
