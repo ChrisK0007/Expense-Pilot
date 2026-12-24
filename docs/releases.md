@@ -1,11 +1,11 @@
-Current beta: **1.0.8-beta.2** — automatic drive backups, web review and WFH plans.
+Current beta: **1.0.8-beta.3** — optional street maps for web drive review, saved journeys and splitting.
 
 # Stable and beta releases
 
 | Channel | Git branch | Docker image | Current version |
 | --- | --- | --- | --- |
 | Stable | `main` | `ghcr.io/chrisk0007/expense-pilot:latest` | `1.0.7` |
-| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | `1.0.8-beta.2` |
+| Development beta | `beta` | `ghcr.io/chrisk0007/expense-pilot:beta` | `1.0.8-beta.3` |
 
 The Docker server and web interface are released independently of the optional iPhone app, which remains in testing. See the [stable changelog](CHANGELOG.md) for shipped changes and [GitHub Releases](https://github.com/ChrisK0007/Expense-Pilot/releases) for stable release downloads.
 

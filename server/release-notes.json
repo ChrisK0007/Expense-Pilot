@@ -1,4 +1,9 @@
 {
+  "1.0.8-beta.3": [
+    "Choose Show street map when reviewing a drive, viewing a saved route or choosing a split point. Zoom, pan and fit the route without changing the recorded distance.",
+    "Street maps are optional. The browser remembers the choice for this account. OpenStreetMap receives requests for images of the visible area. If the map is unavailable, the route still works.",
+    "No database changes from 1.0.8-beta.2."
+  ],
   "1.0.8-beta.2": [
     "Back up completed drives from iOS build 35. Review saved drafts under Vehicles → Drives on the web or restore them in the app.",
     "Drive drafts stay out of reports until confirmed. Discarding a draft removes its backup across synced devices.",

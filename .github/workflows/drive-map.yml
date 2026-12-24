@@ -1,0 +1,26 @@
+name: Drive map browser checks
+on:
+  pull_request:
+    paths:
+      - server/static/drive-map.js
+      - server/static/tracking.js
+      - server/static/workflows.js
+      - server/static/workspace-pages.css
+      - server/static/index.html
+      - tests/browser/drive_map.cjs
+      - .github/workflows/drive-map.yml
+permissions:
+  contents: read
+jobs:
+  drive-map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the drive map with offline images and synthetic records
+        run: |
+          npm install --prefix "$RUNNER_TEMP/map-tests" playwright@1.62.1
+          node "$RUNNER_TEMP/map-tests/node_modules/playwright/cli.js" install --with-deps chromium webkit
+          NODE_PATH="$RUNNER_TEMP/map-tests/node_modules" node tests/browser/drive_map.cjs
