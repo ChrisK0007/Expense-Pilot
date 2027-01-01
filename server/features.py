@@ -5,11 +5,15 @@ from flask import g, request, jsonify
 DEFAULTS = dict(employment=True, business=True, trips=True, vehicles=True, banks=True, tax=True, home_office=True)
 
 def preferences():
-    if not g.user:
+    return preferences_for(g.user)
+
+def preferences_for(user):
+    """A background feed sync has an owner but no signed-in request."""
+    if not user:
         return DEFAULTS.copy()
-    row = one('SELECT data FROM feature_preferences WHERE user_id=?', (g.user['id'],))
+    row = one('SELECT data FROM feature_preferences WHERE user_id=?', (user['id'],))
     result = {**DEFAULTS, **(json.loads(row['data']) if row else {})}
-    if g.user['role'] == 'employee':
+    if user['role'] == 'employee':
         result.update(employment=False, business=True, banks=False, tax=False)
     return result
 

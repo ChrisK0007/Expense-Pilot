@@ -8,6 +8,7 @@ import json
 import re
 from datetime import date, timedelta
 from flask import jsonify, request
+import features
 
 STOP = {'pos', 'eftpos', 'visa', 'mastercard', 'debit', 'credit', 'purchase',
         'payment', 'card', 'pty', 'ltd', 'limited', 'au', 'aus', 'australia',
@@ -92,10 +93,10 @@ def suggestions(uid, d):
 
 
 def choose(uid, d):
-    """Return a current match, or None for a genuine miss / explicit cash choice."""
+    """Honour the current login even for an old tab or a saved meal draft."""
     from app import fail
     choice = str(d.get('bank_choice') or 'auto')
-    if choice == 'cash':
+    if choice == 'cash' or not features.preferences()['banks']:
         return None
     result = suggestions(uid, d)
     found = result['candidates']
@@ -127,7 +128,7 @@ def attach(eid, match, cash=False):
         db().execute('UPDATE expenses SET bank_match_excluded=1 WHERE id=?',(eid,))
 
 
-def backfill_plan(account_id=None, user_id=None, strict=True):
+def backfill_plan(account_id=None, user_id=None, strict=True, *, include_receipts=True):
     from app import record_user_id, rows, fail
     uid = user_id if user_id is not None else record_user_id()
     expenses = rows('''SELECT e.* FROM expenses e WHERE e.user_id=? AND e.bank_match_excluded=0
@@ -140,7 +141,9 @@ def backfill_plan(account_id=None, user_id=None, strict=True):
     for e in expenses:
         matches=candidates(uid,e['date'],e['amount_cents'],e['merchant'],e['account_id'] or account_id)
         for t in matches: uses[t['id']]=uses.get(t['id'],0)+1
-        plans.append((e,matches))
+        # Even a skipped receipt can make a charge ambiguous for a manual expense.
+        if include_receipts or not e['receipt_id']:
+            plans.append((e,matches))
     clear=[];conflicts=[];ambiguous=0;unmatched=0
     for e,matches in plans:
         if len(matches)==1 and uses[matches[0]['id']]==1:
@@ -152,16 +155,17 @@ def backfill_plan(account_id=None, user_id=None, strict=True):
             ambiguous+=1
             conflicts.append({k:e[k] for k in ('id','merchant','date','amount_cents')})
         else: unmatched+=1
-    return dict(matches=clear,conflicts=conflicts,ambiguous=ambiguous,unmatched=unmatched,checked=len(expenses))
+    return dict(matches=clear,conflicts=conflicts,ambiguous=ambiguous,unmatched=unmatched,checked=len(plans))
 
 
 def link_after_sync():
     """Caller holds the sync write lock; ambiguous matches never write a link."""
     from app import one
     import pocketsmith
-    owner=one("SELECT id FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1")
+    owner=one("SELECT id,role FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1")
     if not owner: return 0
-    plan=backfill_plan(user_id=owner['id'], strict=False)
+    plan=backfill_plan(user_id=owner['id'], strict=False,
+                       include_receipts=features.preferences_for(owner)['banks'])
     if plan is None: return 0
     for match in plan['matches']:
         pocketsmith.attach(pocketsmith.transaction(match['transaction_id']), match['expense_id'])
@@ -177,6 +181,8 @@ def register(app, auth):
         r=receipt(rid)
         d=request.get_json() or {}
         if not isinstance(d,dict): fail('Expected document fields.')
+        if not features.preferences()['banks']:
+            return jsonify(status='none', candidates=[])
         return jsonify(suggestions(r['user_id'],d))
 
     @app.route('/api/bank-matches/previous',methods=['GET','POST'])
