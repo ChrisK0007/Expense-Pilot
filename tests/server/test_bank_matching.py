@@ -26,6 +26,45 @@ class MatchingTests(unittest.TestCase):
     def data(self,**updates):
         d=dict(date=TODAY,merchant='PocketSmith cafe',amount=12.50,scope='personal',work_percent=0,business_percent=0,category='Other',status='ready');d.update(updates);return d
 
+    def test_disabled_banks_skip_receipt_matching_until_reenabled(self):
+        rid=self.ready()
+        transaction=self.ledger()[0]
+        preview=f'receipts/{rid}/bank-matches'
+        self.assertEqual(self.call(self.owner,preview,self.data()).json['status'],'matched')
+        self.assertFalse(self.call(self.owner,'features',{'banks':False},'PUT').json['banks'])
+        self.addCleanup(self.call,self.owner,'features',{'banks':True},'PUT')
+        # A tab left open before the switch may still submit its old selection.
+        stale=self.data(bank_choice=str(transaction['id']),bank_version=transaction['version']-1)
+        with patch('bank_matching.suggestions',side_effect=AssertionError('Unexpected lookup')):
+            self.assertEqual(self.call(self.owner,preview,stale).json,{'status':'none','candidates':[]})
+            result=self.call(self.owner,f'receipts/{rid}/expense',stale)
+        self.assertEqual(result.status_code,200,result.json)
+        expense=self.owner.get('/api/expenses').json[0]
+        self.assertIsNone(expense['account_id'])
+        self.assertFalse(expense['bank_match_excluded'])
+        self.assertIsNone(self.ledger()[0]['expense_id'])
+        self.assertEqual(self.sync().json['matched'],0)
+        self.assertIsNone(self.ledger()[0]['expense_id'])
+        self.assertTrue(self.call(self.owner,'features',{'banks':True},'PUT').json['banks'])
+        self.assertEqual(self.sync().json['matched'],1)
+        self.assertEqual(self.ledger()[0]['expense_id'],expense['id'])
+        self.call(self.owner,'features',{'banks':False},'PUT')
+        self.assertEqual(self.ledger()[0]['expense_id'],expense['id'])
+
+    def test_hidden_receipts_do_not_make_ambiguous_manual_matches_unique(self):
+        rid=self.ready()
+        self.call(self.owner,'features',{'banks':False},'PUT')
+        self.addCleanup(self.call,self.owner,'features',{'banks':True},'PUT')
+        self.expense(self.owner,**self.data())
+        result=self.call(self.owner,f'receipts/{rid}/expense',self.data())
+        self.assertEqual(result.status_code,200,result.json)
+        self.assertEqual(len(self.owner.get('/api/expenses').json),2)
+        manual=self.expense(self.owner,**self.data(merchant='Other shop',amount=35)).json['id']
+        FakeClient.transactions=[purchase(),dict(purchase(902),payee='Other shop',amount=-35)]
+        self.assertEqual(self.sync().json['matched'],1)
+        links={t['payee']:t['expense_id'] for t in self.ledger()}
+        self.assertEqual(links,{'PocketSmith cafe':None,'Other shop':manual})
+
     def test_match_at_filing_and_fallback_only_when_no_match(self):
         rid=self.ready();preview=self.call(self.owner,f'receipts/{rid}/bank-matches',self.data()).json
         self.assertEqual(preview['status'],'matched');self.assertIsNone(self.ledger()[0]['expense_id'])

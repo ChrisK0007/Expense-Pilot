@@ -1,0 +1,26 @@
+name: Inbox bank preference
+on:
+  pull_request:
+    paths:
+      - server/static/receipts.js
+      - server/static/bank-matching.js
+      - server/static/preferences.js
+      - server/bank_matching.py
+      - server/features.py
+      - tests/browser/inbox_bank_preference.cjs
+      - .github/workflows/inbox-bank-preference.yml
+permissions:
+  contents: read
+jobs:
+  inbox-bank-preference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Inbox with bank accounts disabled and re-enabled
+        run: |
+          npm install --prefix "$RUNNER_TEMP/inbox-tests" playwright@1.62.1
+          node "$RUNNER_TEMP/inbox-tests/node_modules/playwright/cli.js" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/inbox-tests/node_modules" node tests/browser/inbox_bank_preference.cjs

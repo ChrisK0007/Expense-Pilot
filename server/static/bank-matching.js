@@ -4,6 +4,7 @@ const BankMatching=(()=>{
   const host=$('#receipt-bank-match');let timer,serial=0,selection=String(initial.bank_choice||'auto'),version=initial.bank_version;
   host.innerHTML='<div class="field"><label for="receipt-bank-choice">Bank account / transaction</label><select id="receipt-bank-choice"><option value="auto">Find a bank match automatically</option><option value="cash">Cash / other — do not match</option></select></div><p class="footnote" id="receipt-bank-status" role="status"></p><button type="button" class="ghost" id="receipt-bank-refresh">Refresh bank matches</button>';
   async function update(){
+   if(!host.isConnected||!Features.enabled('banks'))return;
    const count=++serial;
    try{
     const v=gather();$('#receipt-bank-status').textContent='Checking synced bank transactions…';
